@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>MiniRoyale 🎯</title>
+    <style>
+        * { margin: 0; padding: 0; }
+        body { overflow: hidden; background: #000; font-family: 'Segoe UI', sans-serif; cursor: crosshair; }
+        canvas { display: block; }
+
+        #start-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100; color: white;
+        }
+        #start-screen h1 {
+            font-size: 4rem; margin-bottom: 5px;
+            background: linear-gradient(90deg, #f7971e, #ffd200);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        #start-screen p { color: #aaa; margin-bottom: 30px; font-size: 1.2rem; }
+        #start-btn {
+            padding: 15px 40px; font-size: 1.3rem; border: none; border-radius: 10px;
+            cursor: pointer; background: linear-gradient(135deg, #f7971e, #ffd200);
+            color: #1a1a2e; font-weight: bold; transition: transform 0.2s;
+        }
+        #start-btn:hover { transform: scale(1.1); }
+
+        #crosshair {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            z-index: 10; pointer-events: none; opacity: 0.9;
+        }
+        #crosshair div {
+            position: absolute; background: white; border-radius: 1px;
+        }
+        .ch-top { width: 2px; height: 12px; left: -1px; top: -18px; }
+        .ch-bottom { width: 2px; height: 12px; left: -1px; top: 6px; }
+        .ch-left { width: 12px; height: 2px; left: -18px; top: -1px; }
+        .ch-right { width: 12px; height: 2px; left: 6px; top: -1px; }
+
+        #hud {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 15px; z-index: 10; align-items: flex-end;
+        }
+
+        .health-bar, .shield-bar {
+            width: 200px; height: 22px; border-radius: 6px; overflow: hidden;
+            position: relative; border: 2px solid rgba(255,255,255,0.3);
+        }
+        .health-bar { background: rgba(100,0,0,0.5); }
+        .shield-bar { background: rgba(0,0,100,0.5); }
+        .health-fill { height: 100%; background: linear-gradient(90deg, #e74c3c, #2ecc71); transition: width 0.3s; width: 100%; }
+        .shield-fill { height: 100%; background: linear-gradient(90deg, #3498db, #00d2ff); transition: width 0.3s; width: 100%; }
+        .bar-label {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 0.75rem; font-weight: bold; text-shadow: 1px 1px 2px black; color: white;
+        }
+
+        #weapon-hud {
+            display: flex; gap: 6px;
+        }
+        .weapon-slot {
+            width: 55px; height: 55px; background: rgba(255,255,255,0.1);
+            border: 2px solid rgba(255,255,255,0.2); border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.5rem; cursor: pointer; transition: all 0.2s;
+        }
+        .weapon-slot.active { border-color: #ffd200; box-shadow: 0 0 10px rgba(255,210,0,0.5); transform: scale(1.1); }
+
+        #build-hud {
+            display: flex; gap: 6px;
+        }
+        .build-slot {
+            width: 50px; height: 50px; background: rgba(255,255,255,0.08);
+            border: 2px solid rgba(255,255,255,0.15); border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.3rem; cursor: pointer; transition: all 0.2s;
+        }
+        .build-slot.active { border-color: #00d2ff; box-shadow: 0 0 10px rgba(0,210,255,0.5); }
+
+        #top-hud {
+            position: fixed; top: 15px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 20px; z-index: 10; align-items: center;
+        }
+        .top-item {
+            background: rgba(0,0,0,0.6); padding: 8px 16px; border-radius: 8px;
+            color: white; font-size: 0.95rem; backdrop-filter: blur(5px);
+        }
+
+        #storm-warning {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            color: #e74c3c; font-size: 1.8rem; font-weight: bold;
+            text-shadow: 0 0 20px rgba(231,76,60,0.8);
+            z-index: 10; pointer-events: none; display: none;
+            animation: flash 1s ease infinite;
+        }
+        @keyframes flash { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+        #kill-feed {
+            position: fixed; top: 80px; right: 20px; z-index: 10;
+            display: flex; flex-direction: column; gap: 4px; align-items: flex-end;
+        }
+        .kill-msg {
+            background: rgba(0,0,0,0.7); color: #ffd200; padding: 6px 12px;
+            border-radius: 6px; font-size: 0.85rem; animation: fadeOut 3s forwards;
+        }
+        @keyframes fadeOut { 0%,70% { opacity: 1; } 100% { opacity: 0; } }
+
+        #minimap {
+            position: fixed; top: 15px; right: 15px; width: 140px; height: 140px;
+            border: 2px solid rgba(255,255,255,0.3); border-radius: 8px;
+            z-index: 10; overflow: hidden;
+        }
+        #minimap canvas { width: 100%; height: 100%; }
+
+        #victory-screen, #defeat-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            display: none; justify-content: center; align-items: center;
+            flex-direction: column; z-index: 200; color: white;
+        }
+        #victory-screen { background: rgba(0,0,0,0.85); }
+        #defeat-screen { background: rgba(80,0,0,0.85); }
+        #victory-screen h2, #defeat-screen h2 { font-size: 3.5rem; margin-bottom: 10px; }
+        #victory-screen .trophy { font-size: 6rem; margin-bottom: 15px; animation: bounce 0.6s ease infinite alternate; }
+        @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-20px); } }
+
+        .restart-btn {
+            margin-top: 20px; padding: 12px 30px; font-size: 1.1rem; border: none;
+            border-radius: 8px; cursor: pointer; color: white; font-weight: bold;
+            background: linear-gradient(135deg, #f7971e, #ffd200); color: #1a1a2e;
+        }
+
+        #instructions-overlay {
+            position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.6); color: white; padding: 8px 16px;
+            border-radius: 8px; font-size: 0.8rem; z-index: 10; text-align: center;
+        }
+        #instructions-overlay kbd {
+            background: rgba(255,255,255,0.2); padding: 1px 5px; border-radius: 3px;
+        }
+
+        #code-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 300; color: white;
+        }
+        #code-screen h1 {
+            font-size: 3rem; margin-bottom: 8px;
+            background: linear-gradient(90deg, #f7971e, #ffd200);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        #code-screen p { color: #aaa; margin-bottom: 18px; font-size: 1.1rem; }
+        #name-input {
+            margin-bottom: 22px;
+            padding: 10px 16px;
+            font-size: 1.2rem;
+            width: 260px;
+            border: 2px solid rgba(255,210,0,0.5);
+            background: rgba(255,255,255,0.1);
+            color: #ffd200;
+            border-radius: 10px;
+            text-align: center;
+            font-weight: bold;
+            outline: none;
+            font-family: inherit;
+        }
+        #name-input:focus { border-color: #ffd200; box-shadow: 0 0 15px rgba(255,210,0,0.5); }
+        #name-input::placeholder { color: rgba(255,210,0,0.4); }
+        #code-display { display: flex; gap: 14px; margin-bottom: 28px; }
+        .code-dot {
+            width: 52px; height: 62px;
+            border: 2px solid rgba(255,255,255,0.3); border-radius: 10px;
+            background: rgba(255,255,255,0.05);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 2rem; font-weight: bold; color: #ffd200;
+            transition: all 0.15s;
+        }
+        .code-dot.filled { border-color: #ffd200; box-shadow: 0 0 12px rgba(255,210,0,0.6); }
+        #code-display.wrong .code-dot { border-color: #ff4444; color: #ff4444; }
+        #code-display.wrong { animation: shake 0.45s; }
+        @keyframes shake {
+            0%,100% { transform: translateX(0); }
+            25% { transform: translateX(-12px); }
+            75% { transform: translateX(12px); }
+        }
+        #keypad { display: grid; grid-template-columns: repeat(3, 72px); gap: 10px; }
+        .keypad-btn {
+            width: 72px; height: 72px; font-size: 1.8rem;
+            border: 2px solid rgba(255,255,255,0.2);
+            background: rgba(255,255,255,0.05); color: white;
+            border-radius: 12px; cursor: pointer; font-weight: bold;
+            transition: all 0.15s;
+        }
+        .keypad-btn:hover { background: rgba(255,210,0,0.2); border-color: #ffd200; }
+        .keypad-btn:active { transform: scale(0.93); }
+        .keypad-btn.zero { grid-column: 2; }
+
+        #shop-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85); display: none;
+            justify-content: center; align-items: center;
+            z-index: 150; backdrop-filter: blur(6px);
+        }
+        #shop-overlay.open { display: flex; }
+        #shop-box {
+            background: linear-gradient(135deg, #1a1a2e, #302b63);
+            padding: 34px; border-radius: 16px;
+            border: 2px solid rgba(255,210,0,0.5);
+            box-shadow: 0 0 40px rgba(255,210,0,0.35);
+            text-align: center; color: white; max-width: 860px;
+        }
+        #shop-items { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+        #shop-items .shop-card { flex: 1; min-width: 220px; max-width: 260px; padding: 20px; }
+        .shop-card.hint-card {
+            background: linear-gradient(135deg, #2d1a4a, #b8003a);
+            border-color: #ff66aa;
+            box-shadow: 0 0 22px rgba(255,102,170,0.6);
+        }
+        .shop-card.hint-card .shop-card-name { color: #ff88cc; }
+        .shop-card.hint-card .shop-card-dmg { color: #ffffff; text-shadow: 0 0 8px rgba(255,102,170,0.9); }
+        .shop-card.sold-out { opacity: 0.55; cursor: default; }
+        .shop-card.sold-out::after {
+            content: 'AGOTADO'; position: absolute; top: 12px; right: 12px;
+            background: #777; color: white; padding: 4px 12px; border-radius: 6px;
+            font-size: 0.8rem; font-weight: bold; z-index: 3;
+        }
+        .shop-card.shield-card {
+            background: linear-gradient(135deg, #003366, #3498db);
+            border-color: #00d2ff;
+            box-shadow: 0 0 25px rgba(0,210,255,0.6);
+        }
+        .shop-card.shield-card .shop-card-name { color: #00d2ff; }
+        .shop-card.shield-card .shop-card-dmg { color: #ffffff; text-shadow: 0 0 8px rgba(0,210,255,0.9); }
+
+        #shield-aura {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 9; display: none;
+        }
+        #shield-aura.active {
+            display: block;
+            animation: shieldPulse 1.4s ease-in-out infinite;
+        }
+        @keyframes shieldPulse {
+            0%,100% { box-shadow: inset 0 0 80px rgba(0,210,255,0.4); }
+            50% { box-shadow: inset 0 0 140px rgba(0,210,255,0.85); }
+        }
+        #shield-timer {
+            position: fixed; top: 60px; left: 15px; z-index: 11;
+            background: rgba(0,50,100,0.85); color: #00d2ff;
+            padding: 8px 14px; border-radius: 8px;
+            font-weight: bold; font-size: 0.95rem;
+            border: 2px solid #00d2ff;
+            box-shadow: 0 0 12px rgba(0,210,255,0.6);
+            display: none;
+        }
+        #shield-timer.active { display: block; }
+
+        #cheat-modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85); display: none;
+            justify-content: center; align-items: center;
+            z-index: 160; backdrop-filter: blur(6px);
+        }
+        #cheat-modal.open { display: flex; }
+        .cheat-box {
+            background: linear-gradient(135deg, #1a1a2e, #4a0066);
+            padding: 30px; border-radius: 16px;
+            border: 2px solid rgba(255,0,255,0.5);
+            box-shadow: 0 0 40px rgba(255,0,255,0.4);
+            text-align: center; color: white; max-width: 380px;
+        }
+        .cheat-box h3 {
+            background: linear-gradient(90deg, #ff00ff, #ff66ff);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            font-size: 2rem; margin-bottom: 6px;
+        }
+        .cheat-box .cheat-sub { color: #aaa; font-size: 0.95rem; margin-bottom: 20px; }
+        #cheat-display { display: flex; gap: 14px; justify-content: center; margin-bottom: 22px; }
+        .cheat-dot {
+            width: 52px; height: 62px;
+            border: 2px solid rgba(255,255,255,0.3); border-radius: 10px;
+            background: rgba(255,255,255,0.05);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 2rem; font-weight: bold; color: #ff66ff;
+            transition: all 0.15s;
+        }
+        .cheat-dot.filled { border-color: #ff00ff; box-shadow: 0 0 12px rgba(255,0,255,0.7); }
+        #cheat-display.wrong .cheat-dot { border-color: #ff4444; color: #ff4444; }
+        #cheat-display.wrong { animation: shake 0.45s; }
+        #cheat-keypad { display: grid; grid-template-columns: repeat(3, 64px); gap: 8px; justify-content: center; }
+        .cheat-key {
+            width: 64px; height: 64px; font-size: 1.6rem;
+            border: 2px solid rgba(255,255,255,0.2);
+            background: rgba(255,255,255,0.05); color: white;
+            border-radius: 10px; cursor: pointer; font-weight: bold;
+            transition: all 0.15s;
+        }
+        .cheat-key:hover { background: rgba(255,0,255,0.2); border-color: #ff00ff; }
+        .cheat-key:active { transform: scale(0.93); }
+        .cheat-key.zero { grid-column: 2; }
+        .cheat-close {
+            margin-top: 18px; padding: 8px 22px; border: none; border-radius: 8px;
+            background: rgba(255,255,255,0.1); color: white; cursor: pointer; font-size: 0.95rem;
+        }
+
+        #pause-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7); display: none;
+            justify-content: center; align-items: center; flex-direction: column;
+            z-index: 140; backdrop-filter: blur(4px); color: white;
+        }
+        #pause-overlay.open { display: flex; }
+        #pause-overlay h2 {
+            font-size: 4rem; margin-bottom: 10px;
+            background: linear-gradient(90deg, #f7971e, #ffd200);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        #pause-overlay p { color: #ddd; font-size: 1.1rem; }
+        #pause-overlay kbd {
+            background: rgba(255,255,255,0.2); padding: 2px 8px; border-radius: 4px; font-weight: bold;
+        }
+        #shop-box h2 {
+            background: linear-gradient(90deg, #f7971e, #ffd200);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            font-size: 2.2rem; margin-bottom: 8px;
+        }
+        #shop-box .shop-sub { color: #aaa; margin-bottom: 22px; font-size: 0.95rem; }
+        .shop-card {
+            background: linear-gradient(135deg, #3a0066, #6a0dad);
+            padding: 26px; border-radius: 14px;
+            border: 3px solid #ffd200;
+            box-shadow: 0 0 25px rgba(255,210,0,0.6);
+            cursor: pointer; transition: transform 0.2s;
+            position: relative; overflow: hidden;
+        }
+        .shop-card:hover { transform: scale(1.04); }
+        .shop-card::before {
+            content: ''; position: absolute; top: -50%; left: -50%;
+            width: 200%; height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(255,255,255,0.18), transparent);
+            animation: shine 3s linear infinite;
+        }
+        @keyframes shine { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+        .shop-card-icon { font-size: 4.2rem; margin-bottom: 8px; position: relative; z-index: 2; }
+        .shop-card-name { font-size: 1.7rem; font-weight: bold; color: #ffd200; margin-bottom: 6px; position: relative; z-index: 2; }
+        .shop-card-dmg {
+            font-size: 1.15rem; color: #ff4444; margin-bottom: 14px; position: relative; z-index: 2;
+            text-shadow: 0 0 10px rgba(255,68,68,0.9); font-weight: bold;
+        }
+        .shop-card-price { font-size: 1rem; color: white; position: relative; z-index: 2; }
+        .shop-close {
+            margin-top: 22px; padding: 10px 26px; border: none; border-radius: 8px;
+            background: rgba(255,255,255,0.1); color: white; cursor: pointer; font-size: 1rem;
+        }
+        .shop-close:hover { background: rgba(255,255,255,0.2); }
+        .shop-card.owned { cursor: default; }
+        .shop-card.owned::after {
+            content: '✓ COMPRADO'; position: absolute; top: 12px; right: 12px;
+            background: #2ecc71; color: white; padding: 4px 12px; border-radius: 6px;
+            font-size: 0.85rem; font-weight: bold; z-index: 3;
+        }
+
+        #weapon-hud .weapon-slot.super {
+            background: linear-gradient(135deg, #6a0dad, #ffd200);
+            border-color: #ffd200;
+            animation: glow 1.5s ease-in-out infinite alternate;
+        }
+        @keyframes glow {
+            from { box-shadow: 0 0 10px rgba(255,210,0,0.5); }
+            to { box-shadow: 0 0 22px rgba(255,210,0,1); }
+        }
+
+        #super-damage-flash {
+            position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 3rem; font-weight: bold; z-index: 20; pointer-events: none;
+            color: #ffd200; text-shadow: 0 0 20px rgba(255,210,0,1), 0 0 40px rgba(255,68,68,0.8);
+            opacity: 0; transition: opacity 0.1s;
+        }
+        #super-damage-flash.show { animation: dmgPop 0.8s ease-out forwards; }
+        @keyframes dmgPop {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+            20% { opacity: 1; transform: translate(-50%, -50%) scale(1.3); }
+            100% { opacity: 0; transform: translate(-50%, -120%) scale(1); }
+        }
+    </style>
+</head>
+<body>
+    <div id="start-screen">
+        <h1>⚡ MiniRoyale</h1>
+        <p>¡Battle Royale — sé el último en pie!</p>
+        <button id="start-btn" onclick="startGame()">🎮 Jugar</button>
+    </div>
+
+    <div id="crosshair">
+        <div class="ch-top"></div>
+        <div class="ch-bottom"></div>
+        <div class="ch-left"></div>
+        <div class="ch-right"></div>
+    </div>
+
+    <div id="top-hud">
+        <div class="top-item">👥 Vivos: <span id="alive-count">20</span></div>
+        <div class="top-item">💀 Eliminaciones: <span id="kill-count">0</span></div>
+        <div class="top-item">🌀 Tormenta en: <span id="storm-timer">60s</span></div>
+        <div class="top-item" id="material-count">🪵 Materiales: <span id="mats">50</span></div>
+        <div class="top-item">⭐ Puntos: <span id="points-count">0</span></div>
+    </div>
+
+    <div id="storm-warning">⚠️ ¡LA TORMENTA SE ACERCA!</div>
+    <div id="kill-feed"></div>
+
+    <div id="code-screen">
+        <h1>🔒 Código Secreto</h1>
+        <p>Elige tu nombre e introduce el código</p>
+        <input type="text" id="name-input" placeholder="Tu nombre" maxlength="14">
+        <div id="code-display">
+            <div class="code-dot"></div>
+            <div class="code-dot"></div>
+            <div class="code-dot"></div>
+            <div class="code-dot"></div>
+        </div>
+        <div id="keypad">
+            <button class="keypad-btn" data-num="1">1</button>
+            <button class="keypad-btn" data-num="2">2</button>
+            <button class="keypad-btn" data-num="3">3</button>
+            <button class="keypad-btn" data-num="4">4</button>
+            <button class="keypad-btn" data-num="5">5</button>
+            <button class="keypad-btn" data-num="6">6</button>
+            <button class="keypad-btn" data-num="7">7</button>
+            <button class="keypad-btn" data-num="8">8</button>
+            <button class="keypad-btn" data-num="9">9</button>
+            <button class="keypad-btn zero" data-num="0">0</button>
+        </div>
+    </div>
+
+    <div id="shop-overlay">
+        <div id="shop-box">
+            <h2>🛒 Tienda</h2>
+            <div class="shop-sub">¡Oferta exclusiva para Elias!</div>
+            <div id="shop-items">
+                <div class="shop-card" id="super-card" onclick="buyCard()">
+                    <div class="shop-card-icon">🔫✨</div>
+                    <div class="shop-card-name">Súper Carta de Pistola</div>
+                    <div class="shop-card-dmg">💥 4,000,000,000 de daño</div>
+                    <div class="shop-card-price">Precio: ⭐ 100 puntos</div>
+                </div>
+                <div class="shop-card shield-card" id="shield-card" onclick="buyShield()">
+                    <div class="shop-card-icon">🛡️</div>
+                    <div class="shop-card-name">Escudo</div>
+                    <div class="shop-card-dmg">🛡️ Invencible 30 segundos</div>
+                    <div class="shop-card-price">Precio: ⭐ 1 punto</div>
+                </div>
+                <div class="shop-card hint-card" id="hint-card" onclick="buyHint()">
+                    <div class="shop-card-icon">💡</div>
+                    <div class="shop-card-name">Pista del Secreto</div>
+                    <div class="shop-card-dmg">🔍 Revela 1 dígito del código T</div>
+                    <div class="shop-card-price">Precio: ⭐ 40 puntos</div>
+                </div>
+            </div>
+            <button class="shop-close" onclick="closeShop()">Cerrar</button>
+        </div>
+    </div>
+
+    <div id="super-damage-flash">4,000,000,000 💥</div>
+    <div id="shield-aura"></div>
+    <div id="shield-timer">🛡️ <span id="shield-time-left">30</span>s</div>
+
+    <div id="cheat-modal">
+        <div class="cheat-box">
+            <h3>🤫 Código Secreto</h3>
+            <div class="cheat-sub">Adivina los 2 dígitos</div>
+            <div id="cheat-hint" style="color:#ffd200;margin-bottom:14px;font-weight:bold;min-height:1.2em;"></div>
+            <div id="cheat-display">
+                <div class="cheat-dot"></div>
+                <div class="cheat-dot"></div>
+            </div>
+            <div id="cheat-keypad">
+                <button class="cheat-key" data-num="1">1</button>
+                <button class="cheat-key" data-num="2">2</button>
+                <button class="cheat-key" data-num="3">3</button>
+                <button class="cheat-key" data-num="4">4</button>
+                <button class="cheat-key" data-num="5">5</button>
+                <button class="cheat-key" data-num="6">6</button>
+                <button class="cheat-key" data-num="7">7</button>
+                <button class="cheat-key" data-num="8">8</button>
+                <button class="cheat-key" data-num="9">9</button>
+                <button class="cheat-key zero" data-num="0">0</button>
+            </div>
+            <button class="cheat-close" onclick="closeCheat()">Cerrar</button>
+        </div>
+    </div>
+
+    <div id="pause-overlay">
+        <h2>⏸ PAUSA</h2>
+        <p>Pulsa <kbd>Shift</kbd> para continuar</p>
+    </div>
+
+    <div id="minimap"><canvas id="minimap-canvas" width="140" height="140"></canvas></div>
+
+    <div id="hud">
+        <div>
+            <div class="shield-bar"><div class="shield-fill" id="shield-fill"></div><div class="bar-label" id="shield-label">100 🛡️</div></div>
+            <div class="health-bar" style="margin-top:4px;"><div class="health-fill" id="health-fill"></div><div class="bar-label" id="health-label">100 ❤️</div></div>
+        </div>
+        <div id="weapon-hud">
+            <div class="weapon-slot active" onclick="selectWeapon(0)">🔫</div>
+            <div class="weapon-slot" onclick="selectWeapon(1)">🎯</div>
+            <div class="weapon-slot" onclick="selectWeapon(2)">💣</div>
+            <div class="weapon-slot super" id="super-slot" style="display:none;" onclick="selectWeapon(3)">✨</div>
+        </div>
+        <div id="build-hud">
+            <div class="build-slot" onclick="selectBuild('wall')">🧱</div>
+            <div class="build-slot" onclick="selectBuild('ramp')">📐</div>
+        </div>
+    </div>
+
+    <div id="instructions-overlay">
+        <kbd>←↑↓→</kbd> Mover &nbsp;|&nbsp; <kbd>Espacio</kbd> Saltar &nbsp;|&nbsp;
+        <kbd>Click</kbd> Disparar &nbsp;|&nbsp; <kbd>Q</kbd> Muro &nbsp;|&nbsp;
+        <kbd>E</kbd> Rampa &nbsp;|&nbsp; <kbd>R</kbd> Recargar &nbsp;|&nbsp; <kbd>1-4</kbd> Armas &nbsp;|&nbsp; <kbd>0</kbd> Tienda &nbsp;|&nbsp; <kbd>T</kbd> 🤫 &nbsp;|&nbsp; <kbd>Shift</kbd> Pausa
+    </div>
+
+    <div id="victory-screen">
+        <div class="trophy">👑</div>
+        <h2 style="background: linear-gradient(90deg, #f7971e, #ffd200); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">¡VICTORIA ROYALE!</h2>
+        <p style="font-size:1.3rem;" id="victory-name">¡Eres el último en pie!</p>
+        <button class="restart-btn" onclick="location.reload()">🔄 Jugar de Nuevo</button>
+    </div>
+
+    <div id="defeat-screen">
+        <h2>💀 ¡Eliminado!</h2>
+        <p style="font-size:1.2rem;" id="defeat-msg">Quedaste #5</p>
+        <button class="restart-btn" onclick="location.reload()">🔄 Intentar de Nuevo</button>
+    </div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <script type="module">
+const a0_0x4bddff=a0_0x53bb;(function(_0x3523f8,_0x580934){const _0x1fbdd2=a0_0x53bb,_0x231169=_0x3523f8();while(!![]){try{const _0x5f1935=-parseInt(_0x1fbdd2(0x18c))/0x1*(-parseInt(_0x1fbdd2(0x25b))/0x2)+-parseInt(_0x1fbdd2(0x19f))/0x3*(parseInt(_0x1fbdd2(0x2a1))/0x4)+-parseInt(_0x1fbdd2(0x21a))/0x5+-parseInt(_0x1fbdd2(0x1f0))/0x6*(parseInt(_0x1fbdd2(0x28f))/0x7)+-parseInt(_0x1fbdd2(0x1b4))/0x8+parseInt(_0x1fbdd2(0x221))/0x9*(-parseInt(_0x1fbdd2(0x218))/0xa)+-parseInt(_0x1fbdd2(0x1d9))/0xb*(-parseInt(_0x1fbdd2(0x29d))/0xc);if(_0x5f1935===_0x580934)break;else _0x231169['push'](_0x231169['shift']());}catch(_0x4b2753){_0x231169['push'](_0x231169['shift']());}}}(a0_0x1135,0x6c492));const a0_0xea4af4=(function(){let _0xfe9d53=!![];return function(_0x4fa59e,_0x3e9e52){const _0x25f0e5=_0xfe9d53?function(){const _0x5e7e47=a0_0x53bb;if(_0x3e9e52){const _0x63b9db=_0x3e9e52[_0x5e7e47(0x183)](_0x4fa59e,arguments);return _0x3e9e52=null,_0x63b9db;}}:function(){};return _0xfe9d53=![],_0x25f0e5;};}()),a0_0x305a42=a0_0xea4af4(this,function(){const _0x51caf1=a0_0x53bb;return a0_0x305a42[_0x51caf1(0x265)]()[_0x51caf1(0x27e)](_0x51caf1(0x180))[_0x51caf1(0x265)]()[_0x51caf1(0x23a)](a0_0x305a42)[_0x51caf1(0x27e)](_0x51caf1(0x180));});function a0_0x53bb(_0x5ba541,_0x326daf){_0x5ba541=_0x5ba541-0x130;const _0x260530=a0_0x1135();let _0x305a42=_0x260530[_0x5ba541];if(a0_0x53bb['SoGStW']===undefined){var _0xea4af4=function(_0x417f51){const _0x23d217='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/=';let _0x3625d9='',_0x418c50='',_0x1ce6cf=_0x3625d9+_0xea4af4;for(let _0x6dd5d0=0x0,_0xfe9d53,_0x4fa59e,_0x3e9e52=0x0;_0x4fa59e=_0x417f51['charAt'](_0x3e9e52++);~_0x4fa59e&&(_0xfe9d53=_0x6dd5d0%0x4?_0xfe9d53*0x40+_0x4fa59e:_0x4fa59e,_0x6dd5d0++%0x4)?_0x3625d9+=_0x1ce6cf['charCodeAt'](_0x3e9e52+0xa)-0xa!==0x0?String['fromCharCode'](0xff&_0xfe9d53>>(-0x2*_0x6dd5d0&0x6)):_0x6dd5d0:0x0){_0x4fa59e=_0x23d217['indexOf'](_0x4fa59e);}for(let _0x25f0e5=0x0,_0x63b9db=_0x3625d9['length'];_0x25f0e5<_0x63b9db;_0x25f0e5++){_0x418c50+='%'+('00'+_0x3625d9['charCodeAt'](_0x25f0e5)['toString'](0x10))['slice'](-0x2);}return decodeURIComponent(_0x418c50);};a0_0x53bb['XgVVVs']=_0xea4af4,a0_0x53bb['VypWpR']={},a0_0x53bb['SoGStW']=!![];}const _0x113519=_0x260530[0x0],_0x53bbc8=_0x5ba541+_0x113519,_0x38c848=a0_0x53bb['VypWpR'][_0x53bbc8];if(!_0x38c848){const _0x35b45a=function(_0x8092e8){this['HnDXuG']=_0x8092e8,this['UzxvFF']=[0x1,0x0,0x0],this['CDNeTe']=function(){return'newState';},this['HZRhpf']='\x5cw+\x20*\x5c(\x5c)\x20*{\x5cw+\x20*',this['vjaubx']='[\x27|\x22].+[\x27|\x22];?\x20*}';};_0x35b45a['prototype']['IwDGjl']=function(){const _0x54f423=new RegExp(this['HZRhpf']+this['vjaubx']),_0x1aec3a=_0x54f423['test'](this['CDNeTe']['toString']())?--this['UzxvFF'][0x1]:--this['UzxvFF'][0x0];return this['DkKyQR'](_0x1aec3a);},_0x35b45a['prototype']['DkKyQR']=function(_0x3e07f9){if(!Boolean(~_0x3e07f9))return _0x3e07f9;return this['JCpVqO'](this['HnDXuG']);},_0x35b45a['prototype']['JCpVqO']=function(_0x52661f){for(let _0x3b675f=0x0,_0x385a27=this['UzxvFF']['length'];_0x3b675f<_0x385a27;_0x3b675f++){this['UzxvFF']['push'](Math['round'](Math['random']())),_0x385a27=this['UzxvFF']['length'];}return _0x52661f(this['UzxvFF'][0x0]);},new _0x35b45a(a0_0x53bb)['IwDGjl'](),_0x305a42=a0_0x53bb['XgVVVs'](_0x305a42),a0_0x53bb['VypWpR'][_0x53bbc8]=_0x305a42;}else _0x305a42=_0x38c848;return _0x305a42;}a0_0x305a42();import*as a0_0x6dd5d0 from'three';import{PointerLockControls}from'three/addons/controls/PointerLockControls.js';const audioCtx=new(window[(a0_0x4bddff(0x13d))]||window['webkitAudioContext'])(),SFX={'shoot'(_0x35b45a){const _0x104978=a0_0x4bddff,_0x8092e8=audioCtx[_0x104978(0x1ce)](),_0x54f423=audioCtx[_0x104978(0x1b5)](),_0x1aec3a=createNoise(0.08);_0x8092e8[_0x104978(0x247)](_0x54f423),_0x54f423[_0x104978(0x247)](audioCtx[_0x104978(0x283)]),_0x1aec3a[_0x104978(0x247)](audioCtx[_0x104978(0x283)]);if(_0x35b45a===0x0)_0x8092e8[_0x104978(0x132)]['setValueAtTime'](0xc8,audioCtx['currentTime']),_0x8092e8[_0x104978(0x132)]['exponentialRampToValueAtTime'](0x32,audioCtx[_0x104978(0x1a4)]+0.1),_0x54f423['gain'][_0x104978(0x167)](0.3,audioCtx['currentTime']),_0x54f423[_0x104978(0x176)]['exponentialRampToValueAtTime'](0.001,audioCtx[_0x104978(0x1a4)]+0.1),_0x8092e8[_0x104978(0x282)]=_0x104978(0x20a);else _0x35b45a===0x1?(_0x8092e8['frequency']['setValueAtTime'](0x190,audioCtx['currentTime']),_0x8092e8[_0x104978(0x132)][_0x104978(0x1dd)](0x1e,audioCtx[_0x104978(0x1a4)]+0.3),_0x54f423[_0x104978(0x176)][_0x104978(0x167)](0.5,audioCtx[_0x104978(0x1a4)]),_0x54f423[_0x104978(0x176)][_0x104978(0x1dd)](0.001,audioCtx[_0x104978(0x1a4)]+0.3),_0x8092e8[_0x104978(0x282)]=_0x104978(0x20a)):(_0x8092e8['frequency'][_0x104978(0x167)](0x64,audioCtx['currentTime']),_0x8092e8[_0x104978(0x132)][_0x104978(0x1dd)](0x28,audioCtx[_0x104978(0x1a4)]+0.2),_0x54f423[_0x104978(0x176)][_0x104978(0x167)](0.4,audioCtx[_0x104978(0x1a4)]),_0x54f423[_0x104978(0x176)][_0x104978(0x1dd)](0.001,audioCtx[_0x104978(0x1a4)]+0.2),_0x8092e8[_0x104978(0x282)]=_0x104978(0x279));_0x8092e8[_0x104978(0x13b)](),_0x8092e8[_0x104978(0x1f7)](audioCtx['currentTime']+0.3);},'explosion'(){const _0x4fe722=a0_0x4bddff,_0x3e07f9=createNoise(0.6),_0x52661f=audioCtx[_0x4fe722(0x1b5)](),_0x3b675f=audioCtx[_0x4fe722(0x28a)]();_0x3b675f['type']='lowpass',_0x3b675f[_0x4fe722(0x132)]['setValueAtTime'](0x3e8,audioCtx[_0x4fe722(0x1a4)]),_0x3b675f[_0x4fe722(0x132)][_0x4fe722(0x1dd)](0x64,audioCtx['currentTime']+0.5),_0x3e07f9[_0x4fe722(0x247)](_0x3b675f),_0x3b675f[_0x4fe722(0x247)](_0x52661f),_0x52661f[_0x4fe722(0x247)](audioCtx[_0x4fe722(0x283)]),_0x52661f[_0x4fe722(0x176)]['setValueAtTime'](0.7,audioCtx[_0x4fe722(0x1a4)]),_0x52661f[_0x4fe722(0x176)]['exponentialRampToValueAtTime'](0.001,audioCtx[_0x4fe722(0x1a4)]+0.6);const _0x385a27=audioCtx['createOscillator'](),_0x26da25=audioCtx[_0x4fe722(0x1b5)]();_0x385a27[_0x4fe722(0x282)]='sine',_0x385a27['frequency'][_0x4fe722(0x167)](0x3c,audioCtx['currentTime']),_0x385a27[_0x4fe722(0x132)]['exponentialRampToValueAtTime'](0x14,audioCtx[_0x4fe722(0x1a4)]+0.4),_0x385a27['connect'](_0x26da25),_0x26da25[_0x4fe722(0x247)](audioCtx[_0x4fe722(0x283)]),_0x26da25['gain'][_0x4fe722(0x167)](0.6,audioCtx[_0x4fe722(0x1a4)]),_0x26da25[_0x4fe722(0x176)]['exponentialRampToValueAtTime'](0.001,audioCtx['currentTime']+0.5),_0x385a27[_0x4fe722(0x13b)](),_0x385a27['stop'](audioCtx[_0x4fe722(0x1a4)]+0.5);},'hit'(){const _0x38e59c=a0_0x4bddff,_0x55a39e=audioCtx[_0x38e59c(0x1ce)](),_0x463051=audioCtx[_0x38e59c(0x1b5)]();_0x55a39e[_0x38e59c(0x247)](_0x463051),_0x463051['connect'](audioCtx[_0x38e59c(0x283)]),_0x55a39e[_0x38e59c(0x132)][_0x38e59c(0x167)](0x320,audioCtx['currentTime']),_0x55a39e['frequency']['exponentialRampToValueAtTime'](0xc8,audioCtx[_0x38e59c(0x1a4)]+0.1),_0x463051[_0x38e59c(0x176)]['setValueAtTime'](0.25,audioCtx['currentTime']),_0x463051[_0x38e59c(0x176)]['exponentialRampToValueAtTime'](0.001,audioCtx['currentTime']+0.1),_0x55a39e[_0x38e59c(0x282)]=_0x38e59c(0x279),_0x55a39e[_0x38e59c(0x13b)](),_0x55a39e[_0x38e59c(0x1f7)](audioCtx[_0x38e59c(0x1a4)]+0.1);},'headshot'(){const _0x4ae953=a0_0x4bddff,_0x49c45a=audioCtx[_0x4ae953(0x1ce)](),_0x4c3cd3=audioCtx['createGain']();_0x49c45a[_0x4ae953(0x247)](_0x4c3cd3),_0x4c3cd3['connect'](audioCtx[_0x4ae953(0x283)]),_0x49c45a[_0x4ae953(0x132)][_0x4ae953(0x167)](0x4b0,audioCtx[_0x4ae953(0x1a4)]),_0x49c45a[_0x4ae953(0x132)][_0x4ae953(0x167)](0x640,audioCtx[_0x4ae953(0x1a4)]+0.05),_0x4c3cd3[_0x4ae953(0x176)]['setValueAtTime'](0.3,audioCtx[_0x4ae953(0x1a4)]),_0x4c3cd3[_0x4ae953(0x176)][_0x4ae953(0x1dd)](0.001,audioCtx[_0x4ae953(0x1a4)]+0.3),_0x49c45a[_0x4ae953(0x282)]='sine',_0x49c45a[_0x4ae953(0x13b)](),_0x49c45a['stop'](audioCtx[_0x4ae953(0x1a4)]+0.3);},'kill'(){const _0x4128dd=a0_0x4bddff,_0x584aef=audioCtx['createOscillator'](),_0x4193b5=audioCtx['createGain']();_0x584aef[_0x4128dd(0x247)](_0x4193b5),_0x4193b5['connect'](audioCtx[_0x4128dd(0x283)]),_0x584aef[_0x4128dd(0x132)][_0x4128dd(0x167)](0x190,audioCtx[_0x4128dd(0x1a4)]),_0x584aef[_0x4128dd(0x132)][_0x4128dd(0x18e)](0x384,audioCtx['currentTime']+0.15),_0x584aef[_0x4128dd(0x132)][_0x4128dd(0x18e)](0x44c,audioCtx['currentTime']+0.25),_0x4193b5[_0x4128dd(0x176)]['setValueAtTime'](0.25,audioCtx[_0x4128dd(0x1a4)]),_0x4193b5[_0x4128dd(0x176)][_0x4128dd(0x1dd)](0.001,audioCtx[_0x4128dd(0x1a4)]+0.35),_0x584aef[_0x4128dd(0x282)]='sine',_0x584aef[_0x4128dd(0x13b)](),_0x584aef[_0x4128dd(0x1f7)](audioCtx[_0x4128dd(0x1a4)]+0.35);},'damage'(){const _0x58e2c0=a0_0x4bddff,_0x18f8ee=createNoise(0.12),_0x2d4ba6=audioCtx[_0x58e2c0(0x1b5)](),_0x421eff=audioCtx['createBiquadFilter']();_0x421eff[_0x58e2c0(0x282)]=_0x58e2c0(0x1fc),_0x421eff[_0x58e2c0(0x132)][_0x58e2c0(0x287)]=0x190,_0x18f8ee[_0x58e2c0(0x247)](_0x421eff),_0x421eff[_0x58e2c0(0x247)](_0x2d4ba6),_0x2d4ba6['connect'](audioCtx[_0x58e2c0(0x283)]),_0x2d4ba6[_0x58e2c0(0x176)]['setValueAtTime'](0.3,audioCtx[_0x58e2c0(0x1a4)]),_0x2d4ba6['gain'][_0x58e2c0(0x1dd)](0.001,audioCtx[_0x58e2c0(0x1a4)]+0.15);},'build'(){const _0x2202a6=a0_0x4bddff,_0x515b91=audioCtx[_0x2202a6(0x1ce)](),_0x38ee4b=audioCtx[_0x2202a6(0x1b5)]();_0x515b91[_0x2202a6(0x247)](_0x38ee4b),_0x38ee4b[_0x2202a6(0x247)](audioCtx[_0x2202a6(0x283)]),_0x515b91['frequency'][_0x2202a6(0x167)](0x12c,audioCtx['currentTime']),_0x515b91[_0x2202a6(0x132)][_0x2202a6(0x18e)](0x1f4,audioCtx[_0x2202a6(0x1a4)]+0.08),_0x38ee4b[_0x2202a6(0x176)][_0x2202a6(0x167)](0.2,audioCtx[_0x2202a6(0x1a4)]),_0x38ee4b[_0x2202a6(0x176)]['exponentialRampToValueAtTime'](0.001,audioCtx[_0x2202a6(0x1a4)]+0.15),_0x515b91[_0x2202a6(0x282)]=_0x2202a6(0x1db),_0x515b91[_0x2202a6(0x13b)](),_0x515b91[_0x2202a6(0x1f7)](audioCtx[_0x2202a6(0x1a4)]+0.15);const _0xe90bf=audioCtx[_0x2202a6(0x1ce)](),_0x15f4a7=audioCtx[_0x2202a6(0x1b5)]();_0xe90bf[_0x2202a6(0x247)](_0x15f4a7),_0x15f4a7['connect'](audioCtx[_0x2202a6(0x283)]),_0xe90bf['frequency']['value']=0x3e8,_0x15f4a7[_0x2202a6(0x176)]['setValueAtTime'](0.15,audioCtx[_0x2202a6(0x1a4)]),_0x15f4a7[_0x2202a6(0x176)]['exponentialRampToValueAtTime'](0.001,audioCtx[_0x2202a6(0x1a4)]+0.04),_0xe90bf[_0x2202a6(0x13b)](),_0xe90bf['stop'](audioCtx[_0x2202a6(0x1a4)]+0.04);},'reload'(){for(let _0x19346d=0x0;_0x19346d<0x3;_0x19346d++){setTimeout(()=>{const _0x12d3d6=a0_0x53bb,_0x3baf1e=audioCtx[_0x12d3d6(0x1ce)](),_0x4b2f16=audioCtx[_0x12d3d6(0x1b5)]();_0x3baf1e[_0x12d3d6(0x247)](_0x4b2f16),_0x4b2f16[_0x12d3d6(0x247)](audioCtx[_0x12d3d6(0x283)]),_0x3baf1e[_0x12d3d6(0x132)][_0x12d3d6(0x287)]=0x258+_0x19346d*0xc8,_0x4b2f16['gain']['setValueAtTime'](0.15,audioCtx['currentTime']),_0x4b2f16[_0x12d3d6(0x176)][_0x12d3d6(0x1dd)](0.001,audioCtx[_0x12d3d6(0x1a4)]+0.06),_0x3baf1e[_0x12d3d6(0x282)]=_0x12d3d6(0x1db),_0x3baf1e[_0x12d3d6(0x13b)](),_0x3baf1e[_0x12d3d6(0x1f7)](audioCtx[_0x12d3d6(0x1a4)]+0.06);},_0x19346d*0x50);}},'jump'(){const _0x3d0c72=a0_0x4bddff,_0xb319d4=audioCtx[_0x3d0c72(0x1ce)](),_0x27efb8=audioCtx[_0x3d0c72(0x1b5)]();_0xb319d4[_0x3d0c72(0x247)](_0x27efb8),_0x27efb8['connect'](audioCtx[_0x3d0c72(0x283)]),_0xb319d4[_0x3d0c72(0x132)]['setValueAtTime'](0xc8,audioCtx[_0x3d0c72(0x1a4)]),_0xb319d4[_0x3d0c72(0x132)][_0x3d0c72(0x1dd)](0x1f4,audioCtx[_0x3d0c72(0x1a4)]+0.15),_0x27efb8[_0x3d0c72(0x176)][_0x3d0c72(0x167)](0.12,audioCtx[_0x3d0c72(0x1a4)]),_0x27efb8[_0x3d0c72(0x176)][_0x3d0c72(0x1dd)](0.001,audioCtx['currentTime']+0.15),_0xb319d4[_0x3d0c72(0x282)]=_0x3d0c72(0x275),_0xb319d4[_0x3d0c72(0x13b)](),_0xb319d4[_0x3d0c72(0x1f7)](audioCtx[_0x3d0c72(0x1a4)]+0.15);},'storm'(){const _0xe65986=a0_0x4bddff,_0x47e22d=createNoise(1.5),_0x64a4b5=audioCtx[_0xe65986(0x1b5)](),_0x59c657=audioCtx[_0xe65986(0x28a)]();_0x59c657[_0xe65986(0x282)]=_0xe65986(0x1c2),_0x59c657['frequency'][_0xe65986(0x287)]=0x12c,_0x47e22d['connect'](_0x59c657),_0x59c657[_0xe65986(0x247)](_0x64a4b5),_0x64a4b5[_0xe65986(0x247)](audioCtx[_0xe65986(0x283)]),_0x64a4b5['gain'][_0xe65986(0x167)](0.15,audioCtx['currentTime']),_0x64a4b5['gain'][_0xe65986(0x1dd)](0.001,audioCtx['currentTime']+1.5);},'victory'(){const _0x1e6e5c=[0x20b,0x293,0x310,0x417];_0x1e6e5c['forEach']((_0x4fb976,_0x551c47)=>{setTimeout(()=>{const _0x84eb38=a0_0x53bb,_0x1af747=audioCtx[_0x84eb38(0x1ce)](),_0x4b3fdd=audioCtx[_0x84eb38(0x1b5)]();_0x1af747[_0x84eb38(0x247)](_0x4b3fdd),_0x4b3fdd[_0x84eb38(0x247)](audioCtx[_0x84eb38(0x283)]),_0x1af747[_0x84eb38(0x132)][_0x84eb38(0x287)]=_0x4fb976,_0x4b3fdd[_0x84eb38(0x176)][_0x84eb38(0x167)](0.25,audioCtx[_0x84eb38(0x1a4)]),_0x4b3fdd[_0x84eb38(0x176)][_0x84eb38(0x1dd)](0.001,audioCtx[_0x84eb38(0x1a4)]+0.4),_0x1af747['type']=_0x84eb38(0x275),_0x1af747[_0x84eb38(0x13b)](),_0x1af747[_0x84eb38(0x1f7)](audioCtx[_0x84eb38(0x1a4)]+0.4);},_0x551c47*0x96);});},'defeat'(){const _0x3bfbe6=a0_0x4bddff,_0x29644e=[0x190,0x15e,0x12c,0xc8];_0x29644e[_0x3bfbe6(0x14a)]((_0x4ba249,_0x52391e)=>{setTimeout(()=>{const _0x594c0b=a0_0x53bb,_0x41938b=audioCtx[_0x594c0b(0x1ce)](),_0x52d14d=audioCtx[_0x594c0b(0x1b5)]();_0x41938b[_0x594c0b(0x247)](_0x52d14d),_0x52d14d[_0x594c0b(0x247)](audioCtx[_0x594c0b(0x283)]),_0x41938b['frequency'][_0x594c0b(0x287)]=_0x4ba249,_0x52d14d['gain'][_0x594c0b(0x167)](0.2,audioCtx[_0x594c0b(0x1a4)]),_0x52d14d['gain'][_0x594c0b(0x1dd)](0.001,audioCtx['currentTime']+0.5),_0x41938b[_0x594c0b(0x282)]=_0x594c0b(0x275),_0x41938b[_0x594c0b(0x13b)](),_0x41938b[_0x594c0b(0x1f7)](audioCtx[_0x594c0b(0x1a4)]+0.5);},_0x52391e*0xc8);});},'empty'(){const _0x34246f=a0_0x4bddff,_0xa95acf=audioCtx[_0x34246f(0x1ce)](),_0x21c719=audioCtx[_0x34246f(0x1b5)]();_0xa95acf[_0x34246f(0x247)](_0x21c719),_0x21c719[_0x34246f(0x247)](audioCtx[_0x34246f(0x283)]),_0xa95acf[_0x34246f(0x132)]['value']=0x64,_0x21c719[_0x34246f(0x176)][_0x34246f(0x167)](0.1,audioCtx['currentTime']),_0x21c719[_0x34246f(0x176)][_0x34246f(0x1dd)](0.001,audioCtx['currentTime']+0.05),_0xa95acf[_0x34246f(0x282)]=_0x34246f(0x279),_0xa95acf[_0x34246f(0x13b)](),_0xa95acf[_0x34246f(0x1f7)](audioCtx['currentTime']+0.05);},'footstep'(){const _0x3a250b=a0_0x4bddff,_0x42cf71=createNoise(0.04),_0x5dbdd1=audioCtx[_0x3a250b(0x1b5)](),_0x164739=audioCtx[_0x3a250b(0x28a)]();_0x164739[_0x3a250b(0x282)]=_0x3a250b(0x1c2),_0x164739[_0x3a250b(0x132)][_0x3a250b(0x287)]=0x1f4,_0x42cf71['connect'](_0x164739),_0x164739[_0x3a250b(0x247)](_0x5dbdd1),_0x5dbdd1[_0x3a250b(0x247)](audioCtx[_0x3a250b(0x283)]),_0x5dbdd1[_0x3a250b(0x176)]['setValueAtTime'](0.06,audioCtx['currentTime']),_0x5dbdd1[_0x3a250b(0x176)][_0x3a250b(0x1dd)](0.001,audioCtx['currentTime']+0.04);}};function createNoise(_0x24ffb5){const _0x410382=a0_0x4bddff,_0x159433=audioCtx['sampleRate']*_0x24ffb5,_0x4087fe=audioCtx['createBuffer'](0x1,_0x159433,audioCtx[_0x410382(0x26a)]),_0x545c7d=_0x4087fe[_0x410382(0x24d)](0x0);for(let _0x2cb211=0x0;_0x2cb211<_0x159433;_0x2cb211++)_0x545c7d[_0x2cb211]=Math['random']()*0x2-0x1;const _0x2d1fa4=audioCtx[_0x410382(0x1d6)]();return _0x2d1fa4[_0x410382(0x143)]=_0x4087fe,_0x2d1fa4[_0x410382(0x13b)](),_0x2d1fa4;}let footstepTimer=0x0,scene,camera,renderer,controls,clock=new a0_0x6dd5d0[(a0_0x4bddff(0x1ca))]();const keys={};let velocity=new a0_0x6dd5d0[(a0_0x4bddff(0x153))](),onGround=![],health=0x64,shield=0x64,kills=0x0,alive=0x14,materials=0x32,currentWeapon=0x0,buildMode=null,gameOver=![],stormTime=0x3c,stormRadius=0x50,stormCenter=new a0_0x6dd5d0[(a0_0x4bddff(0x21e))](0x0,0x0),stormShrinking=![],stormDamageTimer=0x0;const GRAVITY=-0x19,JUMP=0x9,SPEED=0xa,MAP_SIZE=0x64,weapons=[{'name':a0_0x4bddff(0x2a2),'damage':0x12,'rate':0.2,'ammo':0x1e,'maxAmmo':0x1e,'spread':0.03,'color':0xffd200},{'name':a0_0x4bddff(0x1b8),'damage':0x46,'rate':1.2,'ammo':0x5,'maxAmmo':0x5,'spread':0.005,'color':0xff4444},{'name':a0_0x4bddff(0x171),'damage':0x32,'rate':0.8,'ammo':0x6,'maxAmmo':0x6,'spread':0.02,'color':0xff8800,'explosive':!![]},{'name':a0_0x4bddff(0x222),'damage':0xee6b2800,'rate':0.25,'ammo':0x3e7,'maxAmmo':0x3e7,'spread':0.005,'color':0xffd200,'super':!![]}];let shootTimer=0x0,paused=![],ownsSuperCard=![];const SUPER_CARD_PRICE=0x64,SHIELD_PRICE=0x1,SHIELD_DURATION=0x1e,HINT_PRICE=0x28,revealedPositions=new Set((localStorage[a0_0x4bddff(0x19c)](a0_0x4bddff(0x18a))||'')['split'](',')[a0_0x4bddff(0x243)](_0x428d40=>_0x428d40!=='')[a0_0x4bddff(0x245)](Number));let points=parseInt(localStorage[a0_0x4bddff(0x19c)](a0_0x4bddff(0x164))||'0',0xa);ownsSuperCard=localStorage['getItem'](a0_0x4bddff(0x216))==='true';let shieldActive=![],shieldTimeLeft=0x0,enemies=[],bullets=[],builds=[],explosions=[],stormMesh;const minimapCtx=document['getElementById']('minimap-canvas')[a0_0x4bddff(0x254)]('2d');let playerName=localStorage[a0_0x4bddff(0x19c)](a0_0x4bddff(0x1fa))||'Elias';const nameInput=document[a0_0x4bddff(0x195)]('name-input');nameInput[a0_0x4bddff(0x287)]=playerName,nameInput['addEventListener'](a0_0x4bddff(0x241),()=>{const _0x2e493e=a0_0x4bddff;playerName=nameInput[_0x2e493e(0x287)][_0x2e493e(0x131)]()||_0x2e493e(0x232),localStorage[_0x2e493e(0x1b2)](_0x2e493e(0x1fa),playerName);});const SECRET_CODE='4577';let cheatCode=localStorage[a0_0x4bddff(0x19c)](a0_0x4bddff(0x1d7))||'42';function randomizeCheatCode(){const _0x21ae50=a0_0x4bddff;cheatCode=String(Math['floor'](Math[_0x21ae50(0x156)]()*0x64))[_0x21ae50(0x189)](0x2,'0'),localStorage[_0x21ae50(0x1b2)](_0x21ae50(0x1d7),cheatCode),revealedPositions[_0x21ae50(0x1c0)](),saveHints();}let codeEntry='',cheatEntry='';const codeScreen=document[a0_0x4bddff(0x195)](a0_0x4bddff(0x1e7)),cheatModal=document['getElementById'](a0_0x4bddff(0x165)),cheatDisplay=document[a0_0x4bddff(0x195)]('cheat-display'),cheatDots=document[a0_0x4bddff(0x1d3)](a0_0x4bddff(0x261));function updateCheatDots(){cheatDots['forEach']((_0x522152,_0x3f17b2)=>{const _0x3afecc=a0_0x53bb;_0x3f17b2<cheatEntry[_0x3afecc(0x147)]?(_0x522152[_0x3afecc(0x1ab)]['add'](_0x3afecc(0x27f)),_0x522152[_0x3afecc(0x260)]=cheatEntry[_0x3f17b2]):(_0x522152['classList'][_0x3afecc(0x1a3)](_0x3afecc(0x27f)),_0x522152['textContent']='');});}window[a0_0x4bddff(0x14d)]=function(){const _0x20b9fb=a0_0x4bddff;if(gameOver)return;if(controls&&controls[_0x20b9fb(0x27a)])controls[_0x20b9fb(0x145)]();cheatEntry='',updateCheatDots();const _0x5c1954=[];if(revealedPositions[_0x20b9fb(0x288)](0x0))_0x5c1954[_0x20b9fb(0x151)](_0x20b9fb(0x193)+cheatCode[0x0]);if(revealedPositions['has'](0x1))_0x5c1954[_0x20b9fb(0x151)](_0x20b9fb(0x1b9)+cheatCode[0x1]);document[_0x20b9fb(0x195)](_0x20b9fb(0x179))['textContent']=_0x5c1954[_0x20b9fb(0x147)]?_0x20b9fb(0x1af)+_0x5c1954['join'](_0x20b9fb(0x14e)):'',cheatModal[_0x20b9fb(0x1ab)][_0x20b9fb(0x264)]('open');},window[a0_0x4bddff(0x271)]=function(){const _0x5a32fb=a0_0x4bddff;cheatModal[_0x5a32fb(0x1ab)][_0x5a32fb(0x1a3)]('open'),cheatEntry='',updateCheatDots();};function pushCheatDigit(_0x2f9899){const _0x135460=a0_0x4bddff;if(!cheatModal[_0x135460(0x1ab)][_0x135460(0x14b)](_0x135460(0x1df)))return;if(cheatEntry[_0x135460(0x147)]>=0x2)return;cheatEntry+=String(_0x2f9899),updateCheatDots();if(cheatEntry[_0x135460(0x147)]===0x2){if(cheatEntry===cheatCode){points+=0x32,savePoints(),updatePointsDisplay(),cheatDots[_0x135460(0x14a)](_0x390d78=>{const _0x3a52f4=_0x135460;_0x390d78[_0x3a52f4(0x25e)][_0x3a52f4(0x1bf)]='#ff00ff',_0x390d78[_0x3a52f4(0x25e)][_0x3a52f4(0x234)]=_0x3a52f4(0x27d);});const _0x1823cd=document[_0x135460(0x13c)](_0x135460(0x1f9));_0x1823cd['innerHTML']=_0x135460(0x169),_0x1823cd[_0x135460(0x25e)][_0x135460(0x18b)]=_0x135460(0x22f),document[_0x135460(0x182)][_0x135460(0x258)](_0x1823cd),SFX[_0x135460(0x175)](),randomizeCheatCode(),setTimeout(()=>_0x1823cd['remove'](),0x4b0),setTimeout(()=>{const _0x2e5d40=_0x135460;closeCheat(),cheatDots[_0x2e5d40(0x14a)](_0x164b13=>{const _0x18c8cb=_0x2e5d40;_0x164b13[_0x18c8cb(0x25e)][_0x18c8cb(0x1bf)]='',_0x164b13[_0x18c8cb(0x25e)][_0x18c8cb(0x234)]='';});},0x44c);}else cheatDisplay[_0x135460(0x1ab)]['add'](_0x135460(0x205)),SFX[_0x135460(0x149)](),setTimeout(()=>{const _0x16245b=_0x135460;cheatDisplay[_0x16245b(0x1ab)]['remove'](_0x16245b(0x205)),cheatEntry='',updateCheatDots();},0x1f4);}}document[a0_0x4bddff(0x1d3)](a0_0x4bddff(0x1f1))[a0_0x4bddff(0x14a)](_0x564383=>{const _0x206541=a0_0x4bddff;_0x564383[_0x206541(0x295)]('click',()=>pushCheatDigit(_0x564383[_0x206541(0x1f8)]['num']));});const codeDisplay=document[a0_0x4bddff(0x195)](a0_0x4bddff(0x133)),codeDots=document['querySelectorAll'](a0_0x4bddff(0x198));function updateCodeDots(){const _0x49df6e=a0_0x4bddff;codeDots[_0x49df6e(0x14a)]((_0x1d6011,_0x19d853)=>{const _0x540d5b=_0x49df6e;_0x19d853<codeEntry[_0x540d5b(0x147)]?(_0x1d6011[_0x540d5b(0x1ab)][_0x540d5b(0x264)](_0x540d5b(0x27f)),_0x1d6011['textContent']=codeEntry[_0x19d853]):(_0x1d6011[_0x540d5b(0x1ab)][_0x540d5b(0x1a3)](_0x540d5b(0x27f)),_0x1d6011[_0x540d5b(0x260)]='');});}function pushCodeDigit(_0x2ec8f6){const _0xca9d57=a0_0x4bddff;if(codeScreen[_0xca9d57(0x25e)][_0xca9d57(0x1ed)]==='none')return;if(codeEntry[_0xca9d57(0x147)]>=0x4)return;codeEntry+=String(_0x2ec8f6),updateCodeDots(),codeEntry[_0xca9d57(0x147)]===0x4&&(codeEntry===SECRET_CODE?setTimeout(()=>{const _0x5716e4=_0xca9d57;codeScreen[_0x5716e4(0x25e)][_0x5716e4(0x1ed)]='none';},0xfa):(codeDisplay['classList'][_0xca9d57(0x264)](_0xca9d57(0x205)),setTimeout(()=>{const _0x4648b4=_0xca9d57;codeDisplay[_0x4648b4(0x1ab)][_0x4648b4(0x1a3)](_0x4648b4(0x205)),codeEntry='',updateCodeDots();},0x1f4)));}document[a0_0x4bddff(0x1d3)](a0_0x4bddff(0x23f))['forEach'](_0x389941=>{const _0x549ea3=a0_0x4bddff;_0x389941[_0x549ea3(0x295)](_0x549ea3(0x233),()=>pushCodeDigit(_0x389941[_0x549ea3(0x1f8)][_0x549ea3(0x25c)]));}),document[a0_0x4bddff(0x295)]('keydown',_0x55751b=>{const _0x8ca405=a0_0x4bddff;if(codeScreen[_0x8ca405(0x25e)]['display']===_0x8ca405(0x214))return;if(document[_0x8ca405(0x272)]&&document['activeElement'][_0x8ca405(0x25d)]===_0x8ca405(0x160))return;if(_0x55751b[_0x8ca405(0x173)]>='0'&&_0x55751b[_0x8ca405(0x173)]<='9')pushCodeDigit(_0x55751b[_0x8ca405(0x173)]);_0x55751b['key']===_0x8ca405(0x237)&&(codeEntry=codeEntry[_0x8ca405(0x158)](0x0,-0x1),updateCodeDots());}),window[a0_0x4bddff(0x236)]=function(){const _0x59c90e=a0_0x4bddff;audioCtx[_0x59c90e(0x278)](),document['getElementById'](_0x59c90e(0x210))['style'][_0x59c90e(0x1ed)]='none',updatePointsDisplay();if(ownsSuperCard)revealSuperSlot();init(),animate(),renderer[_0x59c90e(0x266)][_0x59c90e(0x295)](_0x59c90e(0x233),()=>{const _0x3a6d78=_0x59c90e;if(document[_0x3a6d78(0x195)](_0x3a6d78(0x2a0))['classList']['contains'](_0x3a6d78(0x1df)))return;if(cheatModal[_0x3a6d78(0x1ab)][_0x3a6d78(0x14b)]('open'))return;if(paused)return;if(!gameOver)controls[_0x3a6d78(0x28b)]();});},window[a0_0x4bddff(0x199)]=function(_0x1d4e72){const _0x257b0f=a0_0x4bddff;currentWeapon=_0x1d4e72,buildMode=null,document[_0x257b0f(0x1d3)]('.weapon-slot')[_0x257b0f(0x14a)]((_0x336467,_0x41f755)=>_0x336467[_0x257b0f(0x1ab)]['toggle']('active',_0x41f755===_0x1d4e72)),document[_0x257b0f(0x1d3)](_0x257b0f(0x1c5))[_0x257b0f(0x14a)](_0x44b105=>_0x44b105[_0x257b0f(0x1ab)][_0x257b0f(0x1a3)](_0x257b0f(0x146)));},window[a0_0x4bddff(0x192)]=function(_0x1b250f){const _0x5ee8ac=a0_0x4bddff;buildMode=buildMode===_0x1b250f?null:_0x1b250f,document[_0x5ee8ac(0x1d3)](_0x5ee8ac(0x1c5))['forEach'](_0x4b1859=>_0x4b1859[_0x5ee8ac(0x1ab)][_0x5ee8ac(0x1a3)](_0x5ee8ac(0x146))),document[_0x5ee8ac(0x1d3)]('.weapon-slot')['forEach'](_0x2ebfdc=>_0x2ebfdc[_0x5ee8ac(0x1ab)][_0x5ee8ac(0x1a3)](_0x5ee8ac(0x146)));if(buildMode){const _0x1535c4=_0x1b250f===_0x5ee8ac(0x194)?0x0:0x1;document[_0x5ee8ac(0x1d3)](_0x5ee8ac(0x1c5))[_0x1535c4][_0x5ee8ac(0x1ab)][_0x5ee8ac(0x264)](_0x5ee8ac(0x146));}else document[_0x5ee8ac(0x1d3)](_0x5ee8ac(0x26f))[currentWeapon][_0x5ee8ac(0x1ab)]['add'](_0x5ee8ac(0x146));};function updatePointsDisplay(){const _0xacabf=a0_0x4bddff;document[_0xacabf(0x195)](_0xacabf(0x229))[_0xacabf(0x260)]=points;}function savePoints(){const _0x29a973=a0_0x4bddff;localStorage[_0x29a973(0x1b2)]('miniRoyalePoints',String(points)),localStorage[_0x29a973(0x1b2)](_0x29a973(0x216),String(ownsSuperCard));}function saveHints(){const _0x2f021a=a0_0x4bddff;localStorage[_0x2f021a(0x1b2)](_0x2f021a(0x18a),[...revealedPositions][_0x2f021a(0x181)](','));}function refreshHintCard(){const _0x2097b9=a0_0x4bddff,_0xa734b2=document[_0x2097b9(0x195)]('hint-card');if(!_0xa734b2)return;_0xa734b2['classList']['toggle'](_0x2097b9(0x1f5),revealedPositions[_0x2097b9(0x26e)]>=0x2);}function revealSuperSlot(){const _0x4a35e2=a0_0x4bddff,_0x1848f7=document[_0x4a35e2(0x195)](_0x4a35e2(0x204));if(_0x1848f7)_0x1848f7[_0x4a35e2(0x25e)]['display']='flex';const _0x537c39=document[_0x4a35e2(0x195)](_0x4a35e2(0x207));if(_0x537c39)_0x537c39[_0x4a35e2(0x1ab)]['add'](_0x4a35e2(0x170));}window[a0_0x4bddff(0x161)]=function(){const _0x1c1587=a0_0x4bddff;if(gameOver)return;if(controls&&controls[_0x1c1587(0x27a)])controls[_0x1c1587(0x145)]();document[_0x1c1587(0x195)](_0x1c1587(0x2a0))[_0x1c1587(0x1ab)][_0x1c1587(0x264)](_0x1c1587(0x1df)),updatePointsDisplay();if(ownsSuperCard)document[_0x1c1587(0x195)]('super-card')[_0x1c1587(0x1ab)]['add'](_0x1c1587(0x170));refreshHintCard();},window[a0_0x4bddff(0x211)]=function(){const _0xe0a407=a0_0x4bddff;document[_0xe0a407(0x195)](_0xe0a407(0x2a0))[_0xe0a407(0x1ab)][_0xe0a407(0x1a3)](_0xe0a407(0x1df));};function togglePause(){const _0x29ecf7=a0_0x4bddff;if(gameOver)return;paused=!paused,document[_0x29ecf7(0x195)](_0x29ecf7(0x1aa))[_0x29ecf7(0x1ab)]['toggle'](_0x29ecf7(0x1df),paused);if(paused&&controls&&controls['isLocked'])controls[_0x29ecf7(0x145)]();}window[a0_0x4bddff(0x17b)]=function(){const _0x4c744b=a0_0x4bddff,_0x42297e=[0x0,0x1],_0x1d2719=_0x42297e[_0x4c744b(0x243)](_0x43bad7=>!revealedPositions[_0x4c744b(0x288)](_0x43bad7));if(_0x1d2719[_0x4c744b(0x147)]===0x0){addKillMsg(_0x4c744b(0x18d));return;}if(points<HINT_PRICE){addKillMsg(_0x4c744b(0x273)+(HINT_PRICE-points)+'\x20puntos');return;}const _0x114db8=_0x1d2719[Math[_0x4c744b(0x253)](Math[_0x4c744b(0x156)]()*_0x1d2719[_0x4c744b(0x147)])],_0x121ab9=cheatCode[_0x114db8];revealedPositions[_0x4c744b(0x264)](_0x114db8),saveHints(),points-=HINT_PRICE,savePoints(),updatePointsDisplay(),refreshHintCard(),closeShop();const _0x23726b=_0x114db8===0x0?_0x4c744b(0x155):_0x4c744b(0x202),_0x160932=document[_0x4c744b(0x13c)](_0x4c744b(0x1f9));_0x160932[_0x4c744b(0x159)]=_0x4c744b(0x1be)+_0x23726b+_0x4c744b(0x168)+_0x121ab9+_0x4c744b(0x226),_0x160932[_0x4c744b(0x25e)][_0x4c744b(0x18b)]=_0x4c744b(0x142),document[_0x4c744b(0x182)]['appendChild'](_0x160932),SFX[_0x4c744b(0x14f)](),setTimeout(()=>{const _0x3fbc98=_0x4c744b;_0x160932[_0x3fbc98(0x25e)][_0x3fbc98(0x249)]=_0x3fbc98(0x24c),_0x160932[_0x3fbc98(0x25e)][_0x3fbc98(0x20b)]='0',setTimeout(()=>_0x160932[_0x3fbc98(0x1a3)](),0x1f4);},0xdac);},window['buyShield']=function(){const _0xe1fc77=a0_0x4bddff;if(points<SHIELD_PRICE){addKillMsg(_0xe1fc77(0x273)+(SHIELD_PRICE-points)+_0xe1fc77(0x248));return;}points-=SHIELD_PRICE,savePoints(),updatePointsDisplay(),shieldActive=!![],shieldTimeLeft=SHIELD_DURATION,document[_0xe1fc77(0x195)]('shield-aura')[_0xe1fc77(0x1ab)][_0xe1fc77(0x264)](_0xe1fc77(0x146)),document[_0xe1fc77(0x195)](_0xe1fc77(0x274))['classList']['add'](_0xe1fc77(0x146)),document['getElementById'](_0xe1fc77(0x13a))[_0xe1fc77(0x260)]=SHIELD_DURATION,SFX[_0xe1fc77(0x1a6)](),addKillMsg(_0xe1fc77(0x190));},window[a0_0x4bddff(0x1d1)]=function(){const _0x54d3eb=a0_0x4bddff;if(ownsSuperCard){addKillMsg(_0x54d3eb(0x154));return;}if(points<SUPER_CARD_PRICE){addKillMsg('⚠️\x20Te\x20faltan\x20'+(SUPER_CARD_PRICE-points)+_0x54d3eb(0x248));return;}points-=SUPER_CARD_PRICE,ownsSuperCard=!![],savePoints(),updatePointsDisplay(),revealSuperSlot(),document[_0x54d3eb(0x195)](_0x54d3eb(0x207))['classList'][_0x54d3eb(0x264)](_0x54d3eb(0x170)),SFX[_0x54d3eb(0x175)](),addKillMsg(_0x54d3eb(0x286)),selectWeapon(0x3);};function init(){const _0x41a9b6=a0_0x4bddff;scene=new a0_0x6dd5d0['Scene'](),scene[_0x41a9b6(0x290)]=new a0_0x6dd5d0[(_0x41a9b6(0x1d4))](0x87ceeb),scene['fog']=new a0_0x6dd5d0[(_0x41a9b6(0x270))](0x87ceeb,0.008),camera=new a0_0x6dd5d0[(_0x41a9b6(0x174))](0x50,window[_0x41a9b6(0x18f)]/window[_0x41a9b6(0x20f)],0.1,0xc8),camera[_0x41a9b6(0x1e2)]['set'](0x0,0x3,0x0),renderer=new a0_0x6dd5d0[(_0x41a9b6(0x22e))]({'antialias':!![]}),renderer['setSize'](window[_0x41a9b6(0x18f)],window[_0x41a9b6(0x20f)]),renderer[_0x41a9b6(0x187)](window[_0x41a9b6(0x163)]),renderer[_0x41a9b6(0x259)]['enabled']=!![],document[_0x41a9b6(0x182)][_0x41a9b6(0x258)](renderer[_0x41a9b6(0x266)]),controls=new PointerLockControls(camera,document[_0x41a9b6(0x182)]),scene[_0x41a9b6(0x264)](new a0_0x6dd5d0[(_0x41a9b6(0x136))](0x8090a0,0.8));const _0x107136=new a0_0x6dd5d0[(_0x41a9b6(0x16d))](0xffeedd,1.2);_0x107136[_0x41a9b6(0x1e2)]['set'](0x1e,0x32,0x1e),_0x107136[_0x41a9b6(0x1c7)]=!![],_0x107136[_0x41a9b6(0x28c)][_0x41a9b6(0x1ef)]['set'](0x800,0x800),_0x107136[_0x41a9b6(0x28c)][_0x41a9b6(0x13f)]['left']=-0x3c,_0x107136[_0x41a9b6(0x28c)][_0x41a9b6(0x13f)][_0x41a9b6(0x191)]=0x3c,_0x107136[_0x41a9b6(0x28c)]['camera'][_0x41a9b6(0x230)]=0x3c,_0x107136[_0x41a9b6(0x28c)][_0x41a9b6(0x13f)][_0x41a9b6(0x134)]=-0x3c,scene[_0x41a9b6(0x264)](_0x107136);const _0x8ecbf7=new a0_0x6dd5d0['PlaneGeometry'](MAP_SIZE*0x2,MAP_SIZE*0x2,0x28,0x28),_0x4819ab=_0x8ecbf7[_0x41a9b6(0x293)][_0x41a9b6(0x1e2)];for(let _0x25c6e3=0x0;_0x25c6e3<_0x4819ab[_0x41a9b6(0x24b)];_0x25c6e3++){const _0x38bc16=_0x4819ab[_0x41a9b6(0x1ee)](_0x25c6e3),_0x4bcccd=_0x4819ab[_0x41a9b6(0x25a)](_0x25c6e3);_0x4819ab[_0x41a9b6(0x19b)](_0x25c6e3,Math[_0x41a9b6(0x21c)](_0x38bc16*0.05)*1.5+Math[_0x41a9b6(0x1b7)](_0x4bcccd*0.08)*0x1);}_0x8ecbf7[_0x41a9b6(0x257)]();const _0x5d5151=new a0_0x6dd5d0[(_0x41a9b6(0x1ec))](_0x8ecbf7,new a0_0x6dd5d0[(_0x41a9b6(0x235))]({'color':0x4a8c3f}));_0x5d5151[_0x41a9b6(0x1cf)]['x']=-Math['PI']/0x2,_0x5d5151[_0x41a9b6(0x1f3)]=!![],scene[_0x41a9b6(0x264)](_0x5d5151),generateStructures(),spawnEnemies(0x13);const _0x285a73=new a0_0x6dd5d0[(_0x41a9b6(0x240))](stormRadius,stormRadius+0xc8,0x40),_0x2709a3=new a0_0x6dd5d0['MeshBasicMaterial']({'color':0x6a0dad,'transparent':!![],'opacity':0.3,'side':a0_0x6dd5d0['DoubleSide']});stormMesh=new a0_0x6dd5d0[(_0x41a9b6(0x1ec))](_0x285a73,_0x2709a3),stormMesh[_0x41a9b6(0x1cf)]['x']=-Math['PI']/0x2,stormMesh[_0x41a9b6(0x1e2)]['y']=0xf,scene[_0x41a9b6(0x264)](stormMesh),document[_0x41a9b6(0x295)](_0x41a9b6(0x1de),_0x27f46e=>{const _0x49e9bd=_0x41a9b6;keys[_0x27f46e[_0x49e9bd(0x22c)]]=!![];if(cheatModal[_0x49e9bd(0x1ab)][_0x49e9bd(0x14b)](_0x49e9bd(0x1df))){if(_0x27f46e[_0x49e9bd(0x173)]>='0'&&_0x27f46e[_0x49e9bd(0x173)]<='9')pushCheatDigit(_0x27f46e[_0x49e9bd(0x173)]);if(_0x27f46e[_0x49e9bd(0x22c)]===_0x49e9bd(0x15f))closeCheat();return;}if(_0x27f46e[_0x49e9bd(0x22c)]==='ShiftLeft'||_0x27f46e[_0x49e9bd(0x22c)]===_0x49e9bd(0x284)){togglePause();return;}if(paused)return;if(_0x27f46e[_0x49e9bd(0x22c)]===_0x49e9bd(0x217)){openCheat();return;}if(_0x27f46e[_0x49e9bd(0x173)]==='4'){if(ownsSuperCard)selectWeapon(0x3);else addKillMsg(_0x49e9bd(0x297));}else _0x27f46e[_0x49e9bd(0x173)]>='1'&&_0x27f46e[_0x49e9bd(0x173)]<='3'&&selectWeapon(parseInt(_0x27f46e[_0x49e9bd(0x173)])-0x1);if(_0x27f46e[_0x49e9bd(0x22c)]===_0x49e9bd(0x277))selectBuild('wall');if(_0x27f46e['code']==='KeyE')selectBuild(_0x49e9bd(0x1a2));if(_0x27f46e[_0x49e9bd(0x22c)]===_0x49e9bd(0x285))reloadWeapon();if(_0x27f46e['key']==='0'){if(document['getElementById'](_0x49e9bd(0x2a0))[_0x49e9bd(0x1ab)][_0x49e9bd(0x14b)](_0x49e9bd(0x1df)))closeShop();else openShop();}if(_0x27f46e[_0x49e9bd(0x22c)]===_0x49e9bd(0x15f)&&document['getElementById']('shop-overlay')[_0x49e9bd(0x1ab)][_0x49e9bd(0x14b)]('open'))closeShop();}),document['addEventListener'](_0x41a9b6(0x24a),_0x19f121=>keys[_0x19f121[_0x41a9b6(0x22c)]]=![]),document[_0x41a9b6(0x295)]('mousedown',_0x424233=>{const _0x53f1a4=_0x41a9b6;if(controls[_0x53f1a4(0x27a)]&&_0x424233[_0x53f1a4(0x242)]===0x0)shoot();}),document['addEventListener'](_0x41a9b6(0x27c),_0x462cb2=>_0x462cb2[_0x41a9b6(0x1fe)]()),window[_0x41a9b6(0x295)](_0x41a9b6(0x139),()=>{const _0x407455=_0x41a9b6;camera[_0x407455(0x231)]=window[_0x407455(0x18f)]/window[_0x407455(0x20f)],camera[_0x407455(0x256)](),renderer[_0x407455(0x1ea)](window['innerWidth'],window[_0x407455(0x20f)]);});}function generateStructures(){const _0x5359bc=a0_0x4bddff,_0x498c2b=new a0_0x6dd5d0[(_0x5359bc(0x235))]({'color':0x888888}),_0x3edc0b=new a0_0x6dd5d0[(_0x5359bc(0x235))]({'color':0xaa4444}),_0x3ca6f3=new a0_0x6dd5d0[(_0x5359bc(0x235))]({'color':0x8b6914});for(let _0xbe4632=0x0;_0xbe4632<0xf;_0xbe4632++){const _0x551a3f=(Math[_0x5359bc(0x156)]()-0.5)*MAP_SIZE*1.2,_0x3291a7=(Math['random']()-0.5)*MAP_SIZE*1.2,_0x1667bb=0x4+Math['random']()*0x6,_0x1f2d58=0x3+Math[_0x5359bc(0x156)]()*0x5,_0x18490e=0x4+Math[_0x5359bc(0x156)]()*0x6,_0x390619=new a0_0x6dd5d0[(_0x5359bc(0x1ec))](new a0_0x6dd5d0['BoxGeometry'](_0x1667bb,_0x1f2d58,_0x18490e),_0x498c2b);_0x390619['position'][_0x5359bc(0x227)](_0x551a3f,_0x1f2d58/0x2,_0x3291a7),_0x390619[_0x5359bc(0x1c7)]=!![],_0x390619[_0x5359bc(0x1f3)]=!![],_0x390619[_0x5359bc(0x1cd)]={'isStructure':!![],'health':0xc8},scene[_0x5359bc(0x264)](_0x390619);const _0x12b546=new a0_0x6dd5d0['Mesh'](new a0_0x6dd5d0[(_0x5359bc(0x1a9))](_0x1667bb+0.5,0.4,_0x18490e+0.5),_0x3edc0b);_0x12b546[_0x5359bc(0x1e2)][_0x5359bc(0x227)](_0x551a3f,_0x1f2d58+0.2,_0x3291a7),scene[_0x5359bc(0x264)](_0x12b546);}for(let _0x3b2b24=0x0;_0x3b2b24<0x28;_0x3b2b24++){const _0x35416a=(Math[_0x5359bc(0x156)]()-0.5)*MAP_SIZE*1.5,_0x128624=(Math[_0x5359bc(0x156)]()-0.5)*MAP_SIZE*1.5,_0x45f7ce=new a0_0x6dd5d0[(_0x5359bc(0x1ec))](new a0_0x6dd5d0['CylinderGeometry'](0.3,0.4,0x3),_0x3ca6f3);_0x45f7ce[_0x5359bc(0x1e2)]['set'](_0x35416a,1.5,_0x128624),_0x45f7ce[_0x5359bc(0x1c7)]=!![],_0x45f7ce[_0x5359bc(0x1cd)]={'isTree':!![],'health':0x32},scene[_0x5359bc(0x264)](_0x45f7ce);const _0x13abed=new a0_0x6dd5d0[(_0x5359bc(0x1ec))](new a0_0x6dd5d0[(_0x5359bc(0x280))](0x2,0x6,0x6),new a0_0x6dd5d0['MeshLambertMaterial']({'color':0x2d7a2d}));_0x13abed[_0x5359bc(0x1e2)][_0x5359bc(0x227)](_0x35416a,0x4,_0x128624),_0x13abed[_0x5359bc(0x1c7)]=!![],scene['add'](_0x13abed);}}const ENEMY_NAMES=[a0_0x4bddff(0x1e0),a0_0x4bddff(0x1fd),a0_0x4bddff(0x17f),'Lobo',a0_0x4bddff(0x268),'Zorro',a0_0x4bddff(0x267),a0_0x4bddff(0x244),'Trueno',a0_0x4bddff(0x1c3),a0_0x4bddff(0x26d),a0_0x4bddff(0x208),'Luna','Sol','Estrella',a0_0x4bddff(0x17a),a0_0x4bddff(0x27b),'Volcán',a0_0x4bddff(0x219),a0_0x4bddff(0x28e),a0_0x4bddff(0x1f2),a0_0x4bddff(0x238),'Puma','León',a0_0x4bddff(0x1e1)];function createNameTag(_0x51fc12){const _0x52970a=a0_0x4bddff,_0x5bf797=document['createElement'](_0x52970a(0x1fb));_0x5bf797['width']=0x100,_0x5bf797[_0x52970a(0x162)]=0x40;const _0x1d37f3=_0x5bf797[_0x52970a(0x254)]('2d');_0x1d37f3[_0x52970a(0x20d)]='rgba(0,0,0,0.65)',_0x1d37f3[_0x52970a(0x252)](0x0,0x0,0x100,0x40),_0x1d37f3[_0x52970a(0x22a)]=_0x52970a(0x1d0),_0x1d37f3[_0x52970a(0x289)]=0x3,_0x1d37f3['strokeRect'](1.5,1.5,0xfd,0x3d),_0x1d37f3[_0x52970a(0x20d)]='white',_0x1d37f3[_0x52970a(0x29f)]=_0x52970a(0x239),_0x1d37f3[_0x52970a(0x141)]=_0x52970a(0x1ba),_0x1d37f3[_0x52970a(0x276)]='middle',_0x1d37f3[_0x52970a(0x29c)](_0x51fc12,0x80,0x22);const _0x15e0d0=new a0_0x6dd5d0['CanvasTexture'](_0x5bf797);_0x15e0d0[_0x52970a(0x16b)]=!![];const _0x1e0852=new a0_0x6dd5d0['SpriteMaterial']({'map':_0x15e0d0,'depthTest':![],'transparent':!![]}),_0x3ab350=new a0_0x6dd5d0[(_0x52970a(0x21d))](_0x1e0852);return _0x3ab350['scale'][_0x52970a(0x227)](3.2,0.8,0x1),_0x3ab350[_0x52970a(0x1e2)]['y']=1.9,_0x3ab350[_0x52970a(0x1ad)]=0x3e7,_0x3ab350[_0x52970a(0x206)]=()=>{},_0x3ab350;}function spawnEnemies(_0x120b2d){const _0x4ac0a8=a0_0x4bddff,_0x517918=[...ENEMY_NAMES][_0x4ac0a8(0x13e)](()=>Math[_0x4ac0a8(0x156)]()-0.5);for(let _0x21436a=0x0;_0x21436a<_0x120b2d;_0x21436a++){const _0x56b92a=(Math['random']()-0.5)*MAP_SIZE,_0xa621f4=(Math[_0x4ac0a8(0x156)]()-0.5)*MAP_SIZE,_0x4044e2=new a0_0x6dd5d0['BoxGeometry'](0.8,1.2,0.6),_0x46606d=new a0_0x6dd5d0[(_0x4ac0a8(0x235))]({'color':new a0_0x6dd5d0[(_0x4ac0a8(0x1d4))]()[_0x4ac0a8(0x196)](Math[_0x4ac0a8(0x156)](),0.7,0.5)}),_0x3198a4=new a0_0x6dd5d0[(_0x4ac0a8(0x1ec))](_0x4044e2,_0x46606d),_0x4df202=new a0_0x6dd5d0[(_0x4ac0a8(0x1a9))](0.6,0.6,0.6),_0x35f566=new a0_0x6dd5d0[(_0x4ac0a8(0x235))]({'color':0xffcc99}),_0x3151e1=new a0_0x6dd5d0[(_0x4ac0a8(0x1ec))](_0x4df202,_0x35f566);_0x3151e1['position']['y']=0.9;const _0x3d2e78=new a0_0x6dd5d0[(_0x4ac0a8(0x1e9))]();_0x3d2e78[_0x4ac0a8(0x264)](_0x3198a4),_0x3d2e78[_0x4ac0a8(0x264)](_0x3151e1);const _0x35b7cb=_0x517918[_0x21436a%_0x517918['length']];_0x3d2e78[_0x4ac0a8(0x264)](createNameTag(_0x35b7cb)),_0x3d2e78[_0x4ac0a8(0x1e2)][_0x4ac0a8(0x227)](_0x56b92a,1.2,_0xa621f4),_0x3d2e78[_0x4ac0a8(0x1c7)]=!![];const _0x22899c={'mesh':_0x3d2e78,'health':0x64,'speed':0x2+Math[_0x4ac0a8(0x156)]()*0x3,'shootTimer':0x0,'shootRate':0x1+Math[_0x4ac0a8(0x156)]()*0x2,'moveDir':new a0_0x6dd5d0[(_0x4ac0a8(0x153))](Math[_0x4ac0a8(0x156)]()-0.5,0x0,Math['random']()-0.5)['normalize'](),'changeDirTimer':0x2+Math['random']()*0x3,'alive':!![],'aggro':![],'aggroRange':0x14+Math[_0x4ac0a8(0x156)]()*0xf};scene[_0x4ac0a8(0x264)](_0x3d2e78),enemies['push'](_0x22899c);}}function shoot(){const _0x40f121=a0_0x4bddff;if(gameOver)return;if(buildMode){placeBuild();return;}const _0xeb32eb=weapons[currentWeapon];if(shootTimer>0x0)return;if(_0xeb32eb[_0x40f121(0x15b)]<=0x0){SFX['empty']();return;}_0xeb32eb[_0x40f121(0x15b)]--,shootTimer=_0xeb32eb[_0x40f121(0x15a)],SFX[_0x40f121(0x1d8)](_0xeb32eb[_0x40f121(0x20e)]?0x1:currentWeapon);_0xeb32eb[_0x40f121(0x20e)]&&(SFX[_0x40f121(0x14f)](),SFX[_0x40f121(0x26c)]());const _0x495704=new a0_0x6dd5d0['PointLight'](_0xeb32eb['color'],_0xeb32eb[_0x40f121(0x20e)]?0xa:0x3,_0xeb32eb[_0x40f121(0x20e)]?0x14:0x8);_0x495704[_0x40f121(0x1e2)][_0x40f121(0x294)](camera['position']),scene[_0x40f121(0x264)](_0x495704),setTimeout(()=>scene['remove'](_0x495704),_0xeb32eb[_0x40f121(0x20e)]?0x96:0x32);if(_0xeb32eb[_0x40f121(0x20e)]){const _0x14886a=document[_0x40f121(0x195)](_0x40f121(0x21f));_0x14886a[_0x40f121(0x1ab)][_0x40f121(0x1a3)]('show'),void _0x14886a[_0x40f121(0x23e)],_0x14886a[_0x40f121(0x1ab)]['add'](_0x40f121(0x15d));}if(_0xeb32eb['explosive']){const _0x23f21d=new a0_0x6dd5d0[(_0x40f121(0x153))]();camera[_0x40f121(0x281)](_0x23f21d);const _0x54e858={'mesh':new a0_0x6dd5d0[(_0x40f121(0x1ec))](new a0_0x6dd5d0[(_0x40f121(0x280))](0.15),new a0_0x6dd5d0['MeshBasicMaterial']({'color':_0xeb32eb[_0x40f121(0x138)]})),'velocity':_0x23f21d[_0x40f121(0x152)](0x28),'life':0x3,'explosive':!![],'damage':_0xeb32eb[_0x40f121(0x1c1)]};_0x54e858[_0x40f121(0x223)][_0x40f121(0x1e2)][_0x40f121(0x294)](camera[_0x40f121(0x1e2)]),scene[_0x40f121(0x264)](_0x54e858[_0x40f121(0x223)]),bullets['push'](_0x54e858);}else{const _0x331ff0=new a0_0x6dd5d0[(_0x40f121(0x1a0))](),_0x6c3e28=new a0_0x6dd5d0['Vector2']((Math[_0x40f121(0x156)]()-0.5)*_0xeb32eb['spread'],(Math['random']()-0.5)*_0xeb32eb[_0x40f121(0x22d)]);_0x331ff0[_0x40f121(0x296)](_0x6c3e28,camera),_0x331ff0[_0x40f121(0x1b6)]=0x64;const _0x44bc54=enemies[_0x40f121(0x243)](_0x33aa46=>_0x33aa46[_0x40f121(0x16f)])[_0x40f121(0x21b)](_0x15ec63=>_0x15ec63[_0x40f121(0x223)][_0x40f121(0x1e6)]),_0x2e677b=_0x331ff0[_0x40f121(0x1a8)](_0x44bc54);if(_0x2e677b[_0x40f121(0x147)]>0x0){const _0x59a389=_0x2e677b[0x0][_0x40f121(0x29b)],_0x5e8469=enemies[_0x40f121(0x1a1)](_0x146f96=>_0x146f96[_0x40f121(0x16f)]&&_0x146f96[_0x40f121(0x223)]['children'][_0x40f121(0x1f4)](_0x59a389));if(_0x5e8469){const _0x4785d9=_0x59a389[_0x40f121(0x17c)][_0x40f121(0x203)][_0x40f121(0x26b)]<0.7,_0x4689b4=_0x4785d9?_0xeb32eb[_0x40f121(0x1c1)]*2.5:_0xeb32eb[_0x40f121(0x1c1)];damageEnemy(_0x5e8469,_0x4689b4,_0x4785d9);}}const _0x26059d=new a0_0x6dd5d0[(_0x40f121(0x153))]();camera[_0x40f121(0x281)](_0x26059d);const _0x2b0721=new a0_0x6dd5d0[(_0x40f121(0x185))]()[_0x40f121(0x166)]([camera[_0x40f121(0x1e2)][_0x40f121(0x1bd)]()[_0x40f121(0x264)](_0x26059d),camera['position'][_0x40f121(0x1bd)]()[_0x40f121(0x264)](_0x26059d[_0x40f121(0x1bd)]()[_0x40f121(0x152)](0x50))]),_0x315c90=new a0_0x6dd5d0[(_0x40f121(0x1c8))](_0x2b0721,new a0_0x6dd5d0[(_0x40f121(0x29e))]({'color':_0xeb32eb['color'],'transparent':!![],'opacity':0.6}));scene['add'](_0x315c90),setTimeout(()=>{scene['remove'](_0x315c90),_0x2b0721['dispose']();},0x50);}}function damageEnemy(_0x50f87a,_0x398faf,_0xf186){const _0x37dc93=a0_0x4bddff;_0x50f87a[_0x37dc93(0x228)]-=_0x398faf,_0x50f87a[_0x37dc93(0x15e)]=!![];if(_0xf186)SFX[_0x37dc93(0x14f)]();else SFX[_0x37dc93(0x225)]();_0x50f87a[_0x37dc93(0x223)][_0x37dc93(0x1e6)][_0x37dc93(0x14a)](_0x53f852=>{const _0x51849d=_0x37dc93,_0x78f094=_0x53f852['material'][_0x51849d(0x138)]['clone']();_0x53f852[_0x51849d(0x291)][_0x51849d(0x138)][_0x51849d(0x227)](0xff0000),setTimeout(()=>_0x53f852[_0x51849d(0x291)][_0x51849d(0x138)]['copy'](_0x78f094),0x64);});if(_0x50f87a['health']<=0x0){_0x50f87a[_0x37dc93(0x16f)]=![],scene[_0x37dc93(0x1a3)](_0x50f87a[_0x37dc93(0x223)]),kills++,alive--,materials+=0x14,points+=0x28,savePoints(),updatePointsDisplay(),SFX[_0x37dc93(0x14c)](),document[_0x37dc93(0x195)]('kill-count')[_0x37dc93(0x260)]=kills,document[_0x37dc93(0x195)](_0x37dc93(0x292))['textContent']=alive,document[_0x37dc93(0x195)](_0x37dc93(0x1a7))[_0x37dc93(0x260)]=materials,addKillMsg(_0xf186?'🎯\x20¡HEADSHOT!\x20Eliminaste\x20a\x20un\x20enemigo\x20(+40\x20⭐)':_0x37dc93(0x224));if(alive<=0x1)victoryRoyale();}}function placeBuild(){const _0x336831=a0_0x4bddff;if(materials<0xa)return;const _0x2db359=new a0_0x6dd5d0[(_0x336831(0x153))]();camera['getWorldDirection'](_0x2db359);const _0x4174d5=camera['position'][_0x336831(0x1bd)]()[_0x336831(0x264)](_0x2db359[_0x336831(0x152)](0x4));_0x4174d5['x']=Math[_0x336831(0x19e)](_0x4174d5['x']/0x2)*0x2,_0x4174d5['z']=Math[_0x336831(0x19e)](_0x4174d5['z']/0x2)*0x2;let _0x5b29d2;buildMode===_0x336831(0x194)?(_0x5b29d2=new a0_0x6dd5d0[(_0x336831(0x1ec))](new a0_0x6dd5d0['BoxGeometry'](0x4,0x3,0.3),new a0_0x6dd5d0[(_0x336831(0x235))]({'color':0xc4a96a,'transparent':!![],'opacity':0.85})),_0x5b29d2['position'][_0x336831(0x227)](_0x4174d5['x'],1.5,_0x4174d5['z']),_0x5b29d2['lookAt'](camera[_0x336831(0x1e2)]['x'],_0x5b29d2[_0x336831(0x1e2)]['y'],camera['position']['z'])):(_0x5b29d2=new a0_0x6dd5d0[(_0x336831(0x1ec))](new a0_0x6dd5d0[(_0x336831(0x1a9))](0x4,0.2,0x5),new a0_0x6dd5d0[(_0x336831(0x235))]({'color':0xc4a96a,'transparent':!![],'opacity':0.85})),_0x5b29d2[_0x336831(0x1e2)]['set'](_0x4174d5['x'],1.5,_0x4174d5['z']),_0x5b29d2[_0x336831(0x251)](camera[_0x336831(0x1e2)]['x'],_0x5b29d2[_0x336831(0x1e2)]['y'],camera['position']['z']),_0x5b29d2['rotation']['x']=-Math['PI']/0x6),_0x5b29d2['castShadow']=!![],_0x5b29d2['userData']={'isBuild':!![],'health':0x96},scene[_0x336831(0x264)](_0x5b29d2),builds[_0x336831(0x151)](_0x5b29d2),materials-=0xa,document[_0x336831(0x195)](_0x336831(0x1a7))[_0x336831(0x260)]=materials,SFX[_0x336831(0x1a6)]();}function reloadWeapon(){const _0x4d1a0d=a0_0x4bddff;weapons[currentWeapon][_0x4d1a0d(0x15b)]=weapons[currentWeapon][_0x4d1a0d(0x1d2)],SFX['reload']();}function takeDamage(_0x39cf63){const _0xb6d2f7=a0_0x4bddff;if(gameOver)return;if(shieldActive){SFX[_0xb6d2f7(0x225)]();return;}SFX[_0xb6d2f7(0x1c1)]();if(shield>0x0){const _0x379969=Math[_0xb6d2f7(0x28d)](shield,_0x39cf63);shield-=_0x379969,_0x39cf63-=_0x379969;}health-=_0x39cf63,health=Math[_0xb6d2f7(0x1d5)](0x0,health),document['getElementById'](_0xb6d2f7(0x23c))[_0xb6d2f7(0x25e)]['width']=health+'%',document['getElementById']('shield-fill')[_0xb6d2f7(0x25e)][_0xb6d2f7(0x26b)]=shield+'%',document[_0xb6d2f7(0x195)](_0xb6d2f7(0x16a))[_0xb6d2f7(0x260)]=Math[_0xb6d2f7(0x19e)](health)+'\x20❤️',document[_0xb6d2f7(0x195)](_0xb6d2f7(0x215))[_0xb6d2f7(0x260)]=Math[_0xb6d2f7(0x19e)](shield)+_0xb6d2f7(0x17e);const _0x1883ea=document['createElement'](_0xb6d2f7(0x1f9));_0x1883ea[_0xb6d2f7(0x25e)][_0xb6d2f7(0x18b)]=_0xb6d2f7(0x212),document[_0xb6d2f7(0x182)][_0xb6d2f7(0x258)](_0x1883ea),setTimeout(()=>_0x1883ea['remove'](),0x96);if(health<=0x0)defeat();}function addKillMsg(_0x52daa1){const _0x4867b4=a0_0x4bddff,_0x93dcf4=document[_0x4867b4(0x13c)](_0x4867b4(0x1f9));_0x93dcf4[_0x4867b4(0x1e8)]=_0x4867b4(0x186),_0x93dcf4[_0x4867b4(0x260)]=_0x52daa1,document[_0x4867b4(0x195)](_0x4867b4(0x1eb))[_0x4867b4(0x258)](_0x93dcf4),setTimeout(()=>_0x93dcf4[_0x4867b4(0x1a3)](),0xdac);}function a0_0x1135(){const _0x13175c=['C3vWzxi','Aw5UzxjizwLNAhq','C3rHCNqTC2nYzwvU','y2XVC2vtAg9W','Cg9ZAxrPB246zML4zwq7Dg9WoJa7BgvMDdOWo3DPzhrOoJeWmcu7AgvPz2H0oJeWmcu7yMfJA2DYB3vUzdPYz2jHkdi1nsWWldaSmc4YktT6lwLUzgv4oJu7Cg9PBNrLCI1LDMvUDhm6BM9UztS','igvZigvSimo6BhrPBw8Gzw4GCgLLiq','BM9Uzq','C2HPzwXKlwXHyMvS','BwLUAvjVEwfSzu93BNntDxbLCKnHCMq','s2v5va','mtbXALPND24','uMf0W7nU','mJC4ndu3nuzTtKnpAW','zMXHDe1HCa','C2LU','u3bYAxrL','vMvJDg9YmG','C3vWzxiTzgfTywDLlwzSyxnO','BgLMzq','mJK5mZK0reXYwvzH','u8o6CgvYienHCNrH','BwvZAa','8j+sGcbfBgLTAw5HC3rLigeGDw4Gzw5LBwLNBYaOkZqWiokTKcK','AgL0','pc9ZCgfUpG','C2v0','AgvHBhrO','Cg9PBNrZlwnVDw50','C3rYB2TLu3r5Bgu','zMLSBa','y29Kzq','C3bYzwfK','v2vIr0Xszw5KzxjLCG','Cg9ZAxrPB246zML4zwq7Dg9WoJq1jtTSzwz0oJuWjtT0CMfUC2zVCM06DhjHBNnSyxrLkc01mcuSltuWjsK7zM9UDc1ZAxPLoJiUnhjLBtTMB250lxDLAwDODdPIB2XKo2nVBg9YoInMzJaWzMy7Dgv4Dc1ZAgfKB3C6mcaWide4ChGGCMDIysGYntuSmcWYntuSmc45nsK7EI1PBMrLEdOZmde7Dgv4Dc1HBgLNBJPJzw50zxi7yw5PBwf0Aw9UoMrTz1bVCcaWlJLZigvHC2uTB3v0igzVCNDHCMrZoW','Dg9W','yxnWzwn0','sNvNywrVCG','y2XPy2S','yM94u2HHzg93','twvZAeXHBwjLCNrnyxrLCMLHBa','C3rHCNrhyw1L','qMfJA3nWywnL','q29ICMe','yM9SzcaZmNb4ifnLz29LifvjlcbbCMLHBa','y29UC3rYDwn0B3i','i2zMndq0na','AgvHBhrOlwzPBgW','C3rVCM0','B2zMC2v0v2LKDgG','lMTLExbHzc1IDg4','uMLUz0DLB21LDhj5','Aw5WDxq','yNv0Dg9U','zMLSDgvY','uMf5BW','BwfW','zgvMzwf0lw1ZzW','y29UBMvJDa','ihb1BNrVCW','DhjHBNnPDgLVBG','A2v5Dxa','y291BNq','B3bHy2L0EsaWlJvZ','z2v0q2HHBM5LBerHDge','iZaWzMyWma','8j+sPsbvBIbLBMvTAwDVigvSAw1PBSoZigeGB3rYBW','ANvTCa','Bg9VA0f0','zMLSBfjLy3q','zMXVB3i','z2v0q29UDgv4Da','CMDIysGXmdySideZlcaXnZmSidaUocK','DxbKyxrLuhjVAMvJDgLVBK1HDhjPEa','y29TChv0zvzLCNrLEe5VCM1HBhm','yxbWzw5Kq2HPBgq','C2HHzg93twfW','z2v0wq','mZm4veL2DMLu','BNvT','DgfNtMfTzq','C3r5Bgu','zgLZCg9Zzq','Dgv4DenVBNrLBNq','lMnOzwf0lwrVDa','y2HHBMDLrgLYvgLTzxi','CMvUzgvY','ywrK','Dg9tDhjPBMC','zg9TrwXLBwvUDa','t3nV','vgLNCMu','Bw91C2u','C2fTCgXLuMf0zq','D2LKDgG','zxHWBg9ZAw9U','sgLLBg8','C2L6zq','lNDLyxbVBI1ZBg90','rM9NrxHWmG','y2XVC2vdAgvHDa','ywn0AxzLrwXLBwvUDa','4PQG77IpifrLigzHBhrHBIa','C2HPzwXKlxrPBwvY','C2LUzq','Dgv4DejHC2vSAw5L','s2v5uq','CMvZDw1L','C3f1yxjL','AxnmB2nRzwq','vg9YBMfKBW','y29UDgv4Dg1LBNu','mcaWidi1ChGGCMDIysGYntuSmcWYntuSmc45nsK','C2vHCMnO','zMLSBgvK','u3bOzxjLr2vVBwv0CNK','z2v0v29YBgreAxjLy3rPB24','DhLWzq','zgvZDgLUyxrPB24','u2HPzNrsAwDODa','s2v5uG','8j+oIsdcOunVBxbYyxn0zsbSysbtW7PWzxiGq2fYDgeGzguGugLZDg9Syse','DMfSDwu','AgfZ','BgLUzvDPzhrO','y3jLyxrLqMLXDwfKrMLSDgvY','Bg9JAW','C2HHzg93','BwLU','tw9UBW','mtu0nZK4meLNtezHva','yMfJA2DYB3vUza','Bwf0zxjPywW','ywXPDMuTy291BNq','yxr0CMLIDxrLCW','y29WEq','ywrKrxzLBNrmAxn0zw5LCG','C2v0rNjVBunHBwvYyq','8j+uKIbdW7nTChjHBgeGzw4GBgeGDgLLBMrHicGWkq','Cg9ZAxrPB246zML4zwq7Dg9WoI0Xmhb4o2XLzNq6','tw91C2uW','C2HPzwXKlwf1CMe','B2jQzwn0','zMLSBfrLEhq','mtC0mffJAe15Da','tgLUzujHC2LJtwf0zxjPywW','zM9UDa','C2HVCc1VDMvYBgf5','nZmWnJrLA3DerfC','uMLMBgu','u3bHy2u','DhjPBq','zNjLCxvLBMn5','y29Kzs1KAxnWBgf5','yM90Dg9T','C2HVB3rsyxrL','qw1IAwvUDeXPz2H0','yxjJ','y29SB3i','CMvZAxPL','C2HPzwXKlxrPBwuTBgvMDa','C3rHCNq','y3jLyxrLrwXLBwvUDa','qxvKAw9dB250zxH0','C29YDa','y2fTzxjH','y3jVC3nwzwn0B3jZ','Dgv4DefSAwDU','Cg9ZAxrPB246zML4zwq7Dg9WoJqWjtTSzwz0oJuWjtT0CMfUC2zVCM06DhjHBNnSyxrLkc01mcuSltuWjsK7zM9UDc1ZAxPLoJeUnNjLBtTMB250lxDLAwDODdPIB2XKo2nVBg9YoInMzMqYmda7Dgv4Dc1ZAgfKB3C6mcaWide1ChGGCMDIysGYntuSmJeWldaSmc45ktT6lwLUzgv4oJmWmtTWywrKAw5NoJiYChGGmZjWEdTIywnRz3jVDw5KoNjNyMeOmcWWldaSmc45mIK7yM9YzgvYlxjHzgL1CZOXnhb4o2jVCMrLCJOYChGGC29SAwqGi2zMzdiWmdTIB3GTC2HHzg93oJaGmcaZmhb4ihjNyMeOmJu1ldiXmcWWldaUnsK7','yNvMzMvY','kZeWiokTKcbWDw50B3mGicH0B3rHBdOG','Dw5SB2nR','ywn0AxzL','BgvUz3rO','CxvLCNLtzwXLy3rVCG','zw1WDhK','zM9YrwfJAa','y29UDgfPBNm','A2LSBa','B3bLBKnOzwf0','icb8ica','AgvHzhnOB3q','z2v0rgvSDge','ChvZAa','BxvSDgLWBhLty2fSyxi','vMvJDg9YmW','4PYOifLHihrPzw5LCYbSysbtW7PWzxiGq2fYDgeG4Ocuihb1BhnHidqGCgfYysb1C2fYBge','mwvY','CMfUzg9T','ihf1zwtdSYaJ','C2XPy2u','Aw5Uzxjive1m','CMf0zq','yw1TBW','C3vIvMvJDg9YCW','C2HVDW','ywDNCM8','rxnJyxbL','su5qvvq','B3bLBLnOB3a','AgvPz2H0','zgv2AwnLugL4zwXsyxrPBW','BwLUAvjVEwfSzvbVAw50CW','y2HLyxqTBw9KywW','C2v0rNjVBvbVAw50CW','C2v0vMfSDwvbDfrPBwu','igtdRwDPDg8Gzxm6idXZCgfUihn0EwXLpsjJB2XVCJOJzMy2nJaWo2zVBNqTC2L6ztOZCMvToYi+','4Q2qicS1mcbWDw50B3m8zgL2ihn0EwXLpsjMB250lxnPEMu6mxjLBtTJB2XVCJOJzMzMo21HCMDPBI10B3a6ohb4oYi+8j+uHcbmysbYzxnWDwvZDgeGAgeGy2fTyMLHzg88l2rPDJ4','AgvHBhrOlwXHyMvS','BMvLzhnvCgrHDgu','DMvSB2nPDhK','rgLYzwn0Aw9UywXmAwDODa','iokaLca','ywXPDMu','B3DUzwq','tgfUEMfNCMfUywrHCW','C3bSAwnL','A2v5','ugvYC3bLy3rPDMvdyw1LCMe','DMLJDg9YEq','z2fPBG','DMLJDg9YEs1Uyw1L','C3rVCM0TD2fYBMLUzW','y2HLyxqTAgLUDa','q29TzxrH','yNv5sgLUDa','z2vVBwv0CNK','C2HVB3ruAw1LCG','ipcFM6hVUi8','rhjHz8oZBG','kcGOlISPkYKRksSK','AM9PBG','yM9KEq','yxbWBhK','C3rVCM0TDgLTzxi','qNvMzMvYr2vVBwv0CNK','A2LSBc1TC2C','C2v0ugL4zwXsyxrPBW','iZfHmMeXyq','CgfKu3rHCNq','BwLUAvjVEwfSzuHPBNrZ','y3nZvgv4Da','ndC0z05LsgrW','8j+sOsbzysbJB25Vy2vZigXVCYaYigtdRwDPDg9Z','BgLUzwfYuMfTCfrVvMfSDwvbDfrPBwu','Aw5UzxjxAwr0Aa','8j+BOE+4JYdcOuvZy3vKBYbHy3rPDMfKBYeGmZaGC2vNDw5KB3mGAw52zw5JAwjSzq','CMLNAhq','C2vSzwn0qNvPBgq','mwvYoIa','D2fSBa','z2v0rwXLBwvUDej5swq','C2v0sfnm','zMXLEa','lMnVzguTzg90','C2vSzwn0v2vHCg9U','s2v5uW','C2v0wG','z2v0sxrLBq','qxjYB3Dmzwz0','CM91BMq','nJnnqxvtyMi','uMf5y2fZDgvY','zMLUza','CMfTCa','CMvTB3zL','y3vYCMvUDfrPBwu','yMvNAw5qyxrO','yNvPBgq','Bwf0CW','Aw50zxjZzwn0t2jQzwn0CW','qM94r2vVBwv0CNK','Cgf1C2uTB3zLCMXHEq','y2XHC3nmAxn0','qxjYB3DvCa','CMvUzgvYt3jKzxi','zxHWBg9ZAxzL','8j+sOsbqAxn0ysdIGjqG','zM9VDhn0zxa','igvSAw1PBMfJAw9UzxmGihWGicSXiokTKcaGkhrVDgfSoIa','C2v0sxrLBq','ug9PBNrmAwDODa','nJC1ndq4ohv4thrksa','y3jLyxrLr2fPBG','zMfY','y29Z','u25PCgvY','mMrVoIa','y2vUDgvY','8j+BOE+4JYbfBcbLC2n1zg8GC2uGAgeGywnHyMfKBW','zgvMzwf0','y2XVBMu','8j+sOsbfBca','yM9YzgvYq29SB3i','y2XLyxi','zgfTywDL','Bg93CgfZCW','rNvLz28','4PQG77IpimkHvguGzgLZCgfYyxjVBIe','lMj1AwXKlxnSB3q','BM9YBwfSAxPL','y2fZDfnOywrVDW','tgLUzq','zgLZDgfUy2vuBW','q2XVy2S','ywDNCM9syw5Nzq','twf0Afv0AwXZ','DxnLCKrHDge','y3jLyxrLt3nJAwXSyxrVCG','CM90yxrPB24','i2zMzdiWma','yNv5q2fYza','Bwf4qw1TBW','CxvLCNLtzwXLy3rVCKfSBa','q29SB3i','Bwf4','y3jLyxrLqNvMzMvYu291CMnL','BwLUAvjVEwfSzunOzwf0q29Kzq','C2HVB3q','mtGYmJCWDLbWDufg','yMXVy2S','DhjPyw5NBgu','qxjYB3DeB3DU','zxHWB25LBNrPywXsyw1Wvg9wywX1zuf0vgLTzq','A2v5zg93BG','B3bLBG','ugLYyxrH','W4fNDwLSyq','Cg9ZAxrPB24','zM9UDc1ZAxPLoJeUmxjLBtTTyxjNAw4TDg9WoJHWEdTJB2XVCJOJzMzKmJaWoW','C3fYDa','C3bLzwq','y2HPBgrYzw4','y29Kzs1Zy3jLzw4','y2XHC3noyw1L','r3jVDxa','C2v0u2L6zq','A2LSBc1MzwvK','twvZAa','zgLZCgXHEq','z2v0wa','BwfWu2L6zq','nMjQvwXXDW','lMnOzwf0lwTLEq','sgfSy8oZBG','CMvJzwL2zvnOywrVDW','Aw5JBhvKzxm','C29Szc1VDxq','y2XHBxa','C3rVCa','zgf0yxnLDa','zgL2','BwLUAvjVEwfSzu5HBwu','y2fUDMfZ','yMfUzhbHC3m','tMLUAMe','ChjLDMvUDerLzMf1Bhq','twvZAejHC2LJtwf0zxjPywW','y2vPBa','8j+mGcbmysb0B3jTzw50ysbLBgLTAw7dSYbHihvUigvUzw1Pz28','mMrV','CgfYyw1LDgvYCW','C3vWzxiTC2XVDa','D3jVBMC','CMf5y2fZDa','C3vWzxiTy2fYza','u29TyNjH','Bw92zurPCG','C2f3Dg9VDgG','B3bHy2L0Eq','C3rYB2TL','zMLSBfn0EwXL'];a0_0x1135=function(){return _0x13175c;};return a0_0x1135();}function victoryRoyale(){const _0x46776c=a0_0x4bddff;gameOver=!![],controls['unlock'](),SFX['victory'](),points+=0xa,savePoints(),updatePointsDisplay();const _0x182c7d=document['getElementById']('victory-screen'),_0x3d607a=document['createElement']('p');_0x3d607a[_0x46776c(0x25e)][_0x46776c(0x18b)]=_0x46776c(0x1e3),_0x3d607a[_0x46776c(0x260)]=_0x46776c(0x144)+points+')',_0x182c7d['insertBefore'](_0x3d607a,_0x182c7d[_0x46776c(0x148)]('.restart-btn')),document[_0x46776c(0x195)](_0x46776c(0x177))['textContent']='¡'+playerName+_0x46776c(0x213),_0x182c7d[_0x46776c(0x25e)][_0x46776c(0x1ed)]='flex',launchConfetti();}function defeat(){const _0x4b55bd=a0_0x4bddff;gameOver=!![],controls[_0x4b55bd(0x145)](),SFX[_0x4b55bd(0x1bc)](),points+=0x1,savePoints(),updatePointsDisplay(),document[_0x4b55bd(0x195)](_0x4b55bd(0x246))[_0x4b55bd(0x260)]=playerName+_0x4b55bd(0x157)+alive+_0x4b55bd(0x16e)+kills+_0x4b55bd(0x1b1)+points+')',document[_0x4b55bd(0x195)]('defeat-screen')[_0x4b55bd(0x25e)][_0x4b55bd(0x1ed)]=_0x4b55bd(0x197);}function launchConfetti(){const _0x1289f8=['🎉','🎊','⭐','👑','✨','🥳','💫','🏆'];for(let _0x23afc7=0x0;_0x23afc7<0x32;_0x23afc7++){setTimeout(()=>{const _0x5329a9=a0_0x53bb,_0x49831d=document['createElement']('div');_0x49831d[_0x5329a9(0x25e)][_0x5329a9(0x18b)]=_0x5329a9(0x298)+Math['random']()*0x64+'vw;font-size:1.5rem;z-index:300;animation:fall\x20'+(0x2+Math[_0x5329a9(0x156)]()*0x3)+'s\x20linear\x20forwards;',_0x49831d[_0x5329a9(0x260)]=_0x1289f8[Math['floor'](Math[_0x5329a9(0x156)]()*_0x1289f8[_0x5329a9(0x147)])],document[_0x5329a9(0x182)][_0x5329a9(0x258)](_0x49831d),setTimeout(()=>_0x49831d[_0x5329a9(0x1a3)](),0x1388);},_0x23afc7*0x50);}}function updateEnemies(_0x5ade11){const _0xd733cc=camera['position']['clone']();_0xd733cc['y']=0x0,enemies['forEach'](_0x4eca60=>{const _0x552e8e=a0_0x53bb;if(!_0x4eca60[_0x552e8e(0x16f)])return;const _0x4c8039=_0x4eca60[_0x552e8e(0x223)]['position'],_0xb057f8=_0x4c8039[_0x552e8e(0x1c9)](camera[_0x552e8e(0x1e2)]);if(_0xb057f8<_0x4eca60[_0x552e8e(0x1cb)])_0x4eca60[_0x552e8e(0x15e)]=!![];_0x4eca60[_0x552e8e(0x262)]-=_0x5ade11;_0x4eca60[_0x552e8e(0x262)]<=0x0&&(_0x4eca60['moveDir']=new a0_0x6dd5d0[(_0x552e8e(0x153))](Math[_0x552e8e(0x156)]()-0.5,0x0,Math[_0x552e8e(0x156)]()-0.5)['normalize'](),_0x4eca60[_0x552e8e(0x262)]=0x2+Math[_0x552e8e(0x156)]()*0x4);if(_0x4eca60[_0x552e8e(0x15e)]&&_0xb057f8<_0x4eca60[_0x552e8e(0x1cb)]){const _0x1d54d5=new a0_0x6dd5d0[(_0x552e8e(0x153))]()[_0x552e8e(0x15c)](camera[_0x552e8e(0x1e2)],_0x4c8039)[_0x552e8e(0x1c6)]();_0x1d54d5['y']=0x0;if(_0xb057f8>0x8)_0x4c8039['x']+=_0x1d54d5['x']*_0x4eca60['speed']*_0x5ade11,_0x4c8039['z']+=_0x1d54d5['z']*_0x4eca60[_0x552e8e(0x1e5)]*_0x5ade11;else _0xb057f8<0x5&&(_0x4c8039['x']-=_0x1d54d5['x']*_0x4eca60['speed']*_0x5ade11*0.5,_0x4c8039['z']-=_0x1d54d5['z']*_0x4eca60[_0x552e8e(0x1e5)]*_0x5ade11*0.5);_0x4eca60[_0x552e8e(0x223)][_0x552e8e(0x251)](camera['position']['x'],_0x4c8039['y'],camera[_0x552e8e(0x1e2)]['z']),_0x4eca60[_0x552e8e(0x17d)]-=_0x5ade11;if(_0x4eca60[_0x552e8e(0x17d)]<=0x0&&_0xb057f8<_0x4eca60[_0x552e8e(0x1cb)]){_0x4eca60[_0x552e8e(0x17d)]=_0x4eca60[_0x552e8e(0x135)];const _0x17f3a3=Math['max'](0.3,0x1-_0xb057f8/0x32);Math[_0x552e8e(0x156)]()<_0x17f3a3*0.4&&(takeDamage(0x8+Math[_0x552e8e(0x156)]()*0x7),addKillMsg(_0x552e8e(0x1c4)));const _0x49fe25=new a0_0x6dd5d0['Vector3']()[_0x552e8e(0x15c)](camera[_0x552e8e(0x1e2)],_0x4c8039)['normalize'](),_0x15011a=new a0_0x6dd5d0[(_0x552e8e(0x185))]()[_0x552e8e(0x166)]([_0x4c8039['clone']()[_0x552e8e(0x264)](new a0_0x6dd5d0['Vector3'](0x0,0.5,0x0)),_0x4c8039['clone']()['add'](_0x49fe25[_0x552e8e(0x152)](_0xb057f8))]),_0x165cbb=new a0_0x6dd5d0['Line'](_0x15011a,new a0_0x6dd5d0[(_0x552e8e(0x29e))]({'color':0xff4444,'transparent':!![],'opacity':0.4}));scene[_0x552e8e(0x264)](_0x165cbb),setTimeout(()=>{const _0x4b335a=_0x552e8e;scene[_0x4b335a(0x1a3)](_0x165cbb),_0x15011a[_0x4b335a(0x25f)]();},0x64);}}else _0x4c8039['x']+=_0x4eca60[_0x552e8e(0x209)]['x']*_0x4eca60[_0x552e8e(0x1e5)]*0.3*_0x5ade11,_0x4c8039['z']+=_0x4eca60[_0x552e8e(0x209)]['z']*_0x4eca60[_0x552e8e(0x1e5)]*0.3*_0x5ade11;_0x4c8039['x']=a0_0x6dd5d0[_0x552e8e(0x1cc)][_0x552e8e(0x1f6)](_0x4c8039['x'],-MAP_SIZE,MAP_SIZE),_0x4c8039['z']=a0_0x6dd5d0[_0x552e8e(0x1cc)][_0x552e8e(0x1f6)](_0x4c8039['z'],-MAP_SIZE,MAP_SIZE);const _0x29fe50=Math['sqrt'](_0x4c8039['x']*_0x4c8039['x']+_0x4c8039['z']*_0x4c8039['z']);if(_0x29fe50>stormRadius){_0x4eca60[_0x552e8e(0x228)]-=0xa*_0x5ade11;if(_0x4eca60['health']<=0x0&&_0x4eca60[_0x552e8e(0x16f)]){_0x4eca60[_0x552e8e(0x16f)]=![],scene[_0x552e8e(0x1a3)](_0x4eca60[_0x552e8e(0x223)]),alive--,document['getElementById'](_0x552e8e(0x292))['textContent']=alive,addKillMsg(_0x552e8e(0x201));if(alive<=0x1&&health>0x0)victoryRoyale();}}enemies[_0x552e8e(0x14a)](_0x1d2838=>{const _0x7ca10e=_0x552e8e;if(_0x1d2838===_0x4eca60||!_0x1d2838[_0x7ca10e(0x16f)])return;const _0x186f2e=_0x4c8039['distanceTo'](_0x1d2838['mesh']['position']);if(_0x186f2e<0xa&&Math[_0x7ca10e(0x156)]()<0.002){_0x1d2838[_0x7ca10e(0x228)]-=0xf;if(_0x1d2838['health']<=0x0){_0x1d2838[_0x7ca10e(0x16f)]=![],scene[_0x7ca10e(0x1a3)](_0x1d2838[_0x7ca10e(0x223)]),alive--,document['getElementById']('alive-count')['textContent']=alive,addKillMsg(_0x7ca10e(0x24f));if(alive<=0x1&&health>0x0)victoryRoyale();}}});});}function updateBullets(_0x9dfb4){const _0x4d8a79=a0_0x4bddff;bullets[_0x4d8a79(0x14a)]((_0x1a6cca,_0x4b74c2)=>{const _0x511856=_0x4d8a79;_0x1a6cca[_0x511856(0x223)][_0x511856(0x1e2)][_0x511856(0x264)](_0x1a6cca[_0x511856(0x16c)][_0x511856(0x1bd)]()[_0x511856(0x152)](_0x9dfb4)),_0x1a6cca[_0x511856(0x220)]-=_0x9dfb4,_0x1a6cca[_0x511856(0x16c)]['y']-=9.8*_0x9dfb4;if(_0x1a6cca['life']<=0x0||_0x1a6cca[_0x511856(0x223)][_0x511856(0x1e2)]['y']<0x0){if(_0x1a6cca['explosive'])explode(_0x1a6cca[_0x511856(0x223)][_0x511856(0x1e2)],_0x1a6cca[_0x511856(0x1c1)]);scene[_0x511856(0x1a3)](_0x1a6cca[_0x511856(0x223)]),bullets['splice'](_0x4b74c2,0x1);return;}enemies[_0x511856(0x14a)](_0x4d8b07=>{const _0x4262b0=_0x511856;if(!_0x4d8b07[_0x4262b0(0x16f)])return;if(_0x1a6cca[_0x4262b0(0x223)]['position']['distanceTo'](_0x4d8b07[_0x4262b0(0x223)]['position'])<1.5){if(_0x1a6cca[_0x4262b0(0x1ae)])explode(_0x1a6cca[_0x4262b0(0x223)][_0x4262b0(0x1e2)],_0x1a6cca['damage']);else damageEnemy(_0x4d8b07,_0x1a6cca[_0x4262b0(0x1c1)],![]);scene[_0x4262b0(0x1a3)](_0x1a6cca['mesh']),bullets[_0x4262b0(0x172)](_0x4b74c2,0x1);}});});}function explode(_0x1faf3c,_0x8c9cc4){const _0x350f1e=a0_0x4bddff;SFX[_0x350f1e(0x26c)]();const _0x569e9d=new a0_0x6dd5d0['Mesh'](new a0_0x6dd5d0[(_0x350f1e(0x280))](0x3,0x8,0x8),new a0_0x6dd5d0[(_0x350f1e(0x1ff))]({'color':0xff6600,'transparent':!![],'opacity':0.7}));_0x569e9d[_0x350f1e(0x1e2)][_0x350f1e(0x294)](_0x1faf3c),scene[_0x350f1e(0x264)](_0x569e9d);const _0x4bf994=new a0_0x6dd5d0[(_0x350f1e(0x1b3))](0xff6600,0x5,0xf);_0x4bf994[_0x350f1e(0x1e2)][_0x350f1e(0x294)](_0x1faf3c),scene[_0x350f1e(0x264)](_0x4bf994),enemies[_0x350f1e(0x14a)](_0x1fdc78=>{const _0x1fd5da=_0x350f1e;if(!_0x1fdc78[_0x1fd5da(0x16f)])return;const _0x32baef=_0x1faf3c[_0x1fd5da(0x1c9)](_0x1fdc78[_0x1fd5da(0x223)][_0x1fd5da(0x1e2)]);_0x32baef<0x6&&damageEnemy(_0x1fdc78,_0x8c9cc4*(0x1-_0x32baef/0x6),![]);});const _0x2851c8=_0x1faf3c[_0x350f1e(0x1c9)](camera['position']);if(_0x2851c8<0x6)takeDamage(_0x8c9cc4*(0x1-_0x2851c8/0x6));setTimeout(()=>{const _0x123c45=_0x350f1e;scene[_0x123c45(0x1a3)](_0x569e9d),scene[_0x123c45(0x1a3)](_0x4bf994);},0x12c);}function updateStorm(_0x1b57ab){const _0x5577ab=a0_0x4bddff;stormTime-=_0x1b57ab,document[_0x5577ab(0x195)](_0x5577ab(0x184))[_0x5577ab(0x260)]=Math[_0x5577ab(0x1d5)](0x0,Math[_0x5577ab(0x200)](stormTime))+'s';stormTime<=0x0&&!stormShrinking&&(stormShrinking=!![],document[_0x5577ab(0x195)]('storm-warning')[_0x5577ab(0x25e)][_0x5577ab(0x1ed)]=_0x5577ab(0x1da),setTimeout(()=>document[_0x5577ab(0x195)](_0x5577ab(0x178))[_0x5577ab(0x25e)][_0x5577ab(0x1ed)]=_0x5577ab(0x214),0xbb8));if(stormShrinking){stormRadius=Math[_0x5577ab(0x1d5)](0x8,stormRadius-0x2*_0x1b57ab),scene[_0x5577ab(0x1a3)](stormMesh);const _0x395733=new a0_0x6dd5d0[(_0x5577ab(0x240))](stormRadius,stormRadius+0xc8,0x40);stormMesh=new a0_0x6dd5d0[(_0x5577ab(0x1ec))](_0x395733,new a0_0x6dd5d0[(_0x5577ab(0x1ff))]({'color':0x6a0dad,'transparent':!![],'opacity':0.3,'side':a0_0x6dd5d0['DoubleSide']})),stormMesh[_0x5577ab(0x1cf)]['x']=-Math['PI']/0x2,stormMesh[_0x5577ab(0x1e2)]['y']=0xf,scene[_0x5577ab(0x264)](stormMesh);if(stormRadius<=0x8)stormShrinking=![];}const _0x4a47d1=Math[_0x5577ab(0x1e4)](camera[_0x5577ab(0x1e2)]['x']**0x2+camera[_0x5577ab(0x1e2)]['z']**0x2);_0x4a47d1>stormRadius?(stormDamageTimer+=_0x1b57ab,stormDamageTimer>=0x1&&(stormDamageTimer=0x0,takeDamage(0x5),SFX[_0x5577ab(0x23d)](),document[_0x5577ab(0x195)](_0x5577ab(0x178))[_0x5577ab(0x25e)][_0x5577ab(0x1ed)]=_0x5577ab(0x1da))):(document[_0x5577ab(0x195)](_0x5577ab(0x178))[_0x5577ab(0x25e)][_0x5577ab(0x1ed)]=_0x5577ab(0x214),stormDamageTimer=0x0);}function updateMinimap(){const _0x3e6773=a0_0x4bddff,_0x26489a=minimapCtx;_0x26489a['fillStyle']=_0x3e6773(0x188),_0x26489a[_0x3e6773(0x252)](0x0,0x0,0x8c,0x8c);const _0x59eaca=0x8c/(MAP_SIZE*0x2),_0x1d793e=0x46,_0x5f4f4b=0x46;_0x26489a[_0x3e6773(0x1a5)](),_0x26489a[_0x3e6773(0x137)](_0x1d793e+stormCenter['x']*_0x59eaca,_0x5f4f4b+stormCenter['y']*_0x59eaca,stormRadius*_0x59eaca,0x0,Math['PI']*0x2),_0x26489a[_0x3e6773(0x22a)]=_0x3e6773(0x255),_0x26489a['lineWidth']=0x2,_0x26489a[_0x3e6773(0x20c)](),enemies[_0x3e6773(0x14a)](_0x4401f8=>{const _0x335c22=_0x3e6773;if(!_0x4401f8[_0x335c22(0x16f)])return;_0x26489a[_0x335c22(0x20d)]=_0x335c22(0x23b),_0x26489a[_0x335c22(0x252)](_0x1d793e+_0x4401f8[_0x335c22(0x223)]['position']['x']*_0x59eaca-1.5,_0x5f4f4b+_0x4401f8[_0x335c22(0x223)][_0x335c22(0x1e2)]['z']*_0x59eaca-1.5,0x3,0x3);}),_0x26489a[_0x3e6773(0x20d)]=_0x3e6773(0x24e),_0x26489a[_0x3e6773(0x1a5)](),_0x26489a[_0x3e6773(0x137)](_0x1d793e+camera[_0x3e6773(0x1e2)]['x']*_0x59eaca,_0x5f4f4b+camera['position']['z']*_0x59eaca,0x3,0x0,Math['PI']*0x2),_0x26489a[_0x3e6773(0x22b)]();}function animate(){const _0x402a79=a0_0x4bddff;requestAnimationFrame(animate);if(gameOver){renderer[_0x402a79(0x263)](scene,camera);return;}if(paused){clock[_0x402a79(0x150)](),renderer['render'](scene,camera);return;}const _0x1949ac=Math[_0x402a79(0x28d)](clock[_0x402a79(0x150)](),0.05);if(controls['isLocked']){const _0x4eedab=new a0_0x6dd5d0[(_0x402a79(0x153))]();if(keys[_0x402a79(0x1ac)]||keys['KeyW'])_0x4eedab['z']-=0x1;if(keys[_0x402a79(0x1dc)]||keys[_0x402a79(0x19a)])_0x4eedab['z']+=0x1;if(keys[_0x402a79(0x19d)]||keys['KeyA'])_0x4eedab['x']-=0x1;if(keys['ArrowRight']||keys['KeyD'])_0x4eedab['x']+=0x1;_0x4eedab['normalize']();const _0x3d28bb=new a0_0x6dd5d0[(_0x402a79(0x153))]();camera[_0x402a79(0x281)](_0x3d28bb),_0x3d28bb['y']=0x0,_0x3d28bb[_0x402a79(0x1c6)]();const _0x1ce03c=new a0_0x6dd5d0[(_0x402a79(0x153))]()[_0x402a79(0x140)](_0x3d28bb,new a0_0x6dd5d0[(_0x402a79(0x153))](0x0,0x1,0x0))[_0x402a79(0x1c6)]();camera[_0x402a79(0x1e2)]['x']+=(_0x3d28bb['x']*-_0x4eedab['z']+_0x1ce03c['x']*_0x4eedab['x'])*SPEED*_0x1949ac,camera[_0x402a79(0x1e2)]['z']+=(_0x3d28bb['z']*-_0x4eedab['z']+_0x1ce03c['z']*_0x4eedab['x'])*SPEED*_0x1949ac;_0x4eedab['length']()>0x0&&onGround?(footstepTimer-=_0x1949ac,footstepTimer<=0x0&&(SFX[_0x402a79(0x1b0)](),footstepTimer=0.35)):footstepTimer=0x0;velocity['y']+=GRAVITY*_0x1949ac;keys[_0x402a79(0x130)]&&onGround&&(velocity['y']=JUMP,onGround=![],SFX[_0x402a79(0x250)]());camera[_0x402a79(0x1e2)]['y']+=velocity['y']*_0x1949ac;camera['position']['y']<=2.5&&(camera[_0x402a79(0x1e2)]['y']=2.5,velocity['y']=0x0,onGround=!![]);shootTimer=Math[_0x402a79(0x1d5)](0x0,shootTimer-_0x1949ac);if(keys[_0x402a79(0x299)]||keys[_0x402a79(0x269)]&&!buildMode){}}updateEnemies(_0x1949ac),updateBullets(_0x1949ac),updateStorm(_0x1949ac),updateMinimap(),shieldActive&&isFinite(shieldTimeLeft)&&(shieldTimeLeft-=_0x1949ac,document[_0x402a79(0x195)](_0x402a79(0x13a))['textContent']=Math[_0x402a79(0x200)](shieldTimeLeft),shieldTimeLeft<=0x0&&(shieldActive=![],document[_0x402a79(0x195)](_0x402a79(0x29a))['classList']['remove'](_0x402a79(0x146)),document[_0x402a79(0x195)](_0x402a79(0x274))[_0x402a79(0x1ab)]['remove'](_0x402a79(0x146)),addKillMsg(_0x402a79(0x1bb)))),renderer[_0x402a79(0x263)](scene,camera);}
+</script>
+</body>
+</html>
